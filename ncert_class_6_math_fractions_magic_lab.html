@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NCERT Class 6: Chapter 7 - Fractions Magic Lab</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        fredoka: ['Fredoka', 'sans-serif'],
+                        sans: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            purple: '#6C5CE7',
+                            yellow: '#FDCB6E',
+                            pink: '#FF7675',
+                            green: '#00B894',
+                            blue: '#0984E3',
+                            bg: '#F3F4F6'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #F8FAFC;
+        }
+        .heading-font {
+            font-family: 'Fredoka', sans-serif;
+        }
+        .tab-active {
+            background-color: #6C5CE7 !important;
+            color: white !important;
+            box-shadow: 0 10px 15px -3px rgba(108, 92, 231, 0.3);
+            transform: translateY(-2px);
+        }
+        .bounce-hover:hover {
+            transform: scale(1.03) translateY(-2px);
+            transition: all 0.2s ease-in-out;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #F1F5F9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #CBD5E1;
+            border-radius: 4px;
+        }
+        /* Gears Animation for Machine */
+        @keyframes spin-slow {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        @keyframes spin-reverse {
+            0% { transform: rotate(360deg); }
+            100% { transform: rotate(0deg); }
+        }
+        .gear-spin {
+            animation: spin-slow 6s linear infinite;
+        }
+        .gear-spin-rev {
+            animation: spin-reverse 6s linear infinite;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen text-slate-800 flex flex-col justify-between">
+
+    <!-- Header Banner -->
+    <header class="bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-500 text-white shadow-lg sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap justify-between items-center gap-2">
+            <div class="flex items-center space-x-3">
+                <div class="bg-white/20 p-2.5 rounded-2xl backdrop-blur-md border border-white/30 text-yellow-300">
+                    <i class="fa-solid fa-chart-pie text-3xl"></i>
+                </div>
+                <div>
+                    <span class="bg-yellow-400 text-slate-900 text-xs font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">NCERT Class 6 Math</span>
+                    <h1 class="heading-font text-2xl md:text-3xl font-bold tracking-wide">Chapter 7: Fractions Magic Lab</h1>
+                </div>
+            </div>
+            
+            <div class="flex items-center space-x-3">
+                <div class="bg-white/10 backdrop-blur-md px-3.5 py-1.5 rounded-xl border border-white/20 flex items-center gap-2 text-sm">
+                    <i class="fa-solid fa-star text-yellow-300 text-lg"></i>
+                    <span>Score: <strong id="global-score" class="text-yellow-300 text-base">0</strong> pts</span>
+                </div>
+                <button id="sound-toggle" onclick="toggleAudio()" class="bg-white/20 hover:bg-white/30 p-2.5 rounded-xl border border-white/30 transition text-white" title="Toggle Sound">
+                    <i id="sound-icon" class="fa-solid fa-volume-high"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Navigation Tabs -->
+    <nav class="max-w-7xl mx-auto px-4 mt-6 w-full">
+        <div class="bg-white p-2 rounded-2xl shadow-md border border-slate-200 flex flex-wrap gap-2 justify-center md:justify-between">
+            <button onclick="switchTab('tab-mixed')" id="btn-tab-mixed" class="tab-btn tab-active flex-1 min-w-[140px] py-2.5 px-4 rounded-xl font-bold text-slate-600 hover:bg-slate-100 transition flex items-center justify-center gap-2 text-sm md:text-base">
+                <i class="fa-solid fa-pizza-slice text-amber-500"></i> Mixed Numbers
+            </button>
+            <button onclick="switchTab('tab-equivalent')" id="btn-tab-equivalent" class="tab-btn flex-1 min-w-[140px] py-2.5 px-4 rounded-xl font-bold text-slate-600 hover:bg-slate-100 transition flex items-center justify-center gap-2 text-sm md:text-base">
+                <i class="fa-solid fa-equals text-blue-500"></i> Equivalent
+            </button>
+            <button onclick="switchTab('tab-simplifier')" id="btn-tab-simplifier" class="tab-btn flex-1 min-w-[140px] py-2.5 px-4 rounded-xl font-bold text-slate-600 hover:bg-slate-100 transition flex items-center justify-center gap-2 text-sm md:text-base">
+                <i class="fa-solid fa-gears text-purple-500"></i> Simplifier
+            </button>
+            <button onclick="switchTab('tab-strips')" id="btn-tab-strips" class="tab-btn flex-1 min-w-[140px] py-2.5 px-4 rounded-xl font-bold text-slate-600 hover:bg-slate-100 transition flex items-center justify-center gap-2 text-sm md:text-base">
+                <i class="fa-solid fa-ruler-horizontal text-emerald-500"></i> Fraction Strips
+            </button>
+            <button onclick="switchTab('tab-quiz')" id="btn-tab-quiz" class="tab-btn flex-1 min-w-[140px] py-2.5 px-4 rounded-xl font-bold text-slate-600 hover:bg-slate-100 transition flex items-center justify-center gap-2 text-sm md:text-base">
+                <i class="fa-solid fa-trophy text-rose-500"></i> Challenge Zone
+            </button>
+        </div>
+    </nav>
+
+    <!-- Main Content Containers -->
+    <main class="max-w-7xl mx-auto px-4 my-6 flex-1 w-full">
+
+        <!-- ================= MODULE 1: MIXED NUMBERS ================= -->
+        <section id="tab-mixed" class="tab-content bg-white p-6 rounded-3xl shadow-md border border-slate-200">
+            <div class="flex flex-col lg:flex-row gap-8 items-start">
+                
+                <!-- Controls Side -->
+                <div class="w-full lg:w-1/3 space-y-6 bg-indigo-50/60 p-6 rounded-2xl border border-indigo-100">
+                    <div>
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="bg-indigo-600 text-white text-xs font-bold px-2 py-0.5 rounded-md">NCERT Ex 7.2</span>
+                            <h2 class="heading-font text-2xl font-bold text-indigo-950">Mixed Numbers Visualizer</h2>
+                        </div>
+                        <p class="text-sm text-slate-600">See how improper fractions break down into whole pizza units plus leftover fractions!</p>
+                    </div>
+
+                    <!-- Fraction Input Sliders -->
+                    <div class="space-y-4 bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                        <div>
+                            <div class="flex justify-between font-semibold mb-1 text-slate-700">
+                                <span>Numerator (Parts selected):</span>
+                                <span id="mixed-num-val" class="text-indigo-600 font-bold text-lg">8</span>
+                            </div>
+                            <input id="mixed-num-slider" type="range" min="1" max="30" value="8" class="w-full h-2.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600" oninput="updateMixedVisualizer()">
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between font-semibold mb-1 text-slate-700">
+                                <span>Denominator (Parts per Whole):</span>
+                                <span id="mixed-den-val" class="text-indigo-600 font-bold text-lg">3</span>
+                            </div>
+                            <input id="mixed-den-slider" type="range" min="1" max="12" value="3" class="w-full h-2.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600" oninput="updateMixedVisualizer()">
+                        </div>
+                    </div>
+
+                    <!-- Preset Textbook Buttons -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-2">Textbook Examples:</label>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button onclick="setMixedPreset(8, 3)" class="bg-indigo-100 hover:bg-indigo-200 text-indigo-700 py-2 px-3 rounded-xl font-bold text-sm transition">8/3</button>
+                            <button onclick="setMixedPreset(11, 5)" class="bg-indigo-100 hover:bg-indigo-200 text-indigo-700 py-2 px-3 rounded-xl font-bold text-sm transition">11/5</button>
+                            <button onclick="setMixedPreset(9, 4)" class="bg-indigo-100 hover:bg-indigo-200 text-indigo-700 py-2 px-3 rounded-xl font-bold text-sm transition">9/4</button>
+                        </div>
+                    </div>
+
+                    <!-- Formula Banner -->
+                    <div class="bg-amber-50 border border-amber-200 p-4 rounded-xl text-amber-900">
+                        <div class="font-bold text-sm flex items-center gap-1.5 mb-1">
+                            <i class="fa-solid fa-lightbulb text-amber-500"></i> How to Convert:
+                        </div>
+                        <p class="text-xs leading-relaxed">
+                            Divide numerator by denominator: <br>
+                            <strong id="mixed-math-step" class="text-indigo-700 text-sm">8 ÷ 3 = 2 with remainder 2</strong><br>
+                            So, <span class="font-mono bg-amber-200 px-1 rounded">Quotient = Whole</span>, <span class="font-mono bg-amber-200 px-1 rounded">Remainder = Numerator</span>!
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Visualization Canvas Side -->
+                <div class="w-full lg:w-2/3 flex flex-col items-center">
+                    <!-- Dynamic Summary Header -->
+                    <div class="bg-slate-900 text-white p-4 rounded-2xl w-full text-center shadow-lg mb-6 flex flex-wrap justify-around items-center gap-4">
+                        <div>
+                            <span class="text-xs text-slate-400 block uppercase font-semibold">Improper Fraction</span>
+                            <span id="mixed-fraction-display" class="heading-font text-3xl font-bold text-amber-400">8 / 3</span>
+                        </div>
+                        <div class="text-2xl text-slate-500 font-bold">=</div>
+                        <div>
+                            <span class="text-xs text-slate-400 block uppercase font-semibold">Mixed Number</span>
+                            <span id="mixed-result-display" class="heading-font text-3xl font-bold text-emerald-400">2 <sup class="text-lg">2</sup>/<sub>3</sub></span>
+                        </div>
+                    </div>
+
+                    <!-- Pizzas Canvas Container -->
+                    <div id="mixed-canvas-wrapper" class="w-full bg-slate-50 rounded-2xl p-6 border border-slate-200 flex flex-wrap justify-center items-center gap-6 min-h-[320px]">
+                        <!-- Rendered Canvas / Pizzas injected by JS -->
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- ================= MODULE 2: EQUIVALENT FRACTIONS ================= -->
+        <section id="tab-equivalent" class="tab-content bg-white p-6 rounded-3xl shadow-md border border-slate-200 hidden">
+            <div class="flex flex-col lg:flex-row gap-8">
+                
+                <!-- Controls -->
+                <div class="w-full lg:w-1/3 space-y-6 bg-blue-50/60 p-6 rounded-2xl border border-blue-100">
+                    <div>
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="bg-blue-600 text-white text-xs font-bold px-2 py-0.5 rounded-md">NCERT Ex 7.3</span>
+                            <h2 class="heading-font text-2xl font-bold text-blue-950">Equivalent Fractions</h2>
+                        </div>
+                        <p class="text-sm text-slate-600">Multiply top and bottom by the same number to slice into smaller pieces without changing total amount!</p>
+                    </div>
+
+                    <!-- Base Fraction Selector -->
+                    <div class="space-y-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                        <label class="block text-xs font-bold text-slate-500 uppercase">Select Base Fraction:</label>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button onclick="setEquivalentBase(2, 6)" class="bg-blue-100 hover:bg-blue-200 text-blue-800 font-bold py-2 rounded-xl text-sm transition">2/6</button>
+                            <button onclick="setEquivalentBase(1, 3)" class="bg-blue-100 hover:bg-blue-200 text-blue-800 font-bold py-2 rounded-xl text-sm transition">1/3</button>
+                            <button onclick="setEquivalentBase(3, 4)" class="bg-blue-100 hover:bg-blue-200 text-blue-800 font-bold py-2 rounded-xl text-sm transition">3/4</button>
+                        </div>
+                    </div>
+
+                    <!-- Multiplier Slider -->
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2">
+                        <div class="flex justify-between font-semibold text-slate-700">
+                            <span>Multiplier Factor (<span class="font-mono text-blue-600">k</span>):</span>
+                            <span id="eq-multiplier-val" class="text-blue-600 font-bold text-lg">x2</span>
+                        </div>
+                        <input id="eq-multiplier-slider" type="range" min="1" max="6" value="2" class="w-full h-2.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600" oninput="updateEquivalentVisualizer()">
+                        <p class="text-xs text-slate-500">Slices numerator and denominator equally!</p>
+                    </div>
+
+                    <!-- Golden Rule Box -->
+                    <div class="bg-emerald-50 border border-emerald-200 p-4 rounded-xl text-emerald-900">
+                        <div class="font-bold text-sm flex items-center gap-1.5 mb-1">
+                            <i class="fa-solid fa-shield-halved text-emerald-600"></i> Golden Fraction Rule:
+                        </div>
+                        <p class="text-xs leading-relaxed">
+                            <span class="font-bold">Numerator × k</span> / <span class="font-bold">Denominator × k</span> = Equivalent Fraction! <br>
+                            The total shaded area stays exactly the same!
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Side-by-Side Visual Comparison -->
+                <div class="w-full lg:w-2/3 space-y-6">
+                    <div id="eq-equation-banner" class="bg-blue-900 text-white p-4 rounded-2xl text-center shadow-lg text-lg md:text-2xl font-bold heading-font flex items-center justify-center gap-3">
+                        <!-- Dynamic Equation Text -->
+                    </div>
+
+                    <!-- Dual Canvas View -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <!-- Original Fraction -->
+                        <div class="bg-slate-50 p-6 rounded-2xl border border-slate-200 text-center flex flex-col items-center">
+                            <h3 class="font-bold text-slate-700 mb-2">Original Fraction</h3>
+                            <div class="text-2xl font-bold text-blue-600 mb-4 heading-font" id="eq-orig-text">2/6</div>
+                            <canvas id="canvas-eq-1" width="220" height="220" class="max-w-full drop-shadow-md"></canvas>
+                        </div>
+
+                        <!-- Equivalent Fraction -->
+                        <div class="bg-slate-50 p-6 rounded-2xl border border-slate-200 text-center flex flex-col items-center">
+                            <h3 class="font-bold text-slate-700 mb-2">Equivalent Fraction</h3>
+                            <div class="text-2xl font-bold text-emerald-600 mb-4 heading-font" id="eq-new-text">4/12</div>
+                            <canvas id="canvas-eq-2" width="220" height="220" class="max-w-full drop-shadow-md"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- ================= MODULE 3: FRACTION SIMPLIFIER MACHINE ================= -->
+        <section id="tab-simplifier" class="tab-content bg-white p-6 rounded-3xl shadow-md border border-slate-200 hidden">
+            <div class="flex flex-col lg:flex-row gap-8">
+                
+                <!-- Machine Controls -->
+                <div class="w-full lg:w-1/3 space-y-6 bg-purple-50/60 p-6 rounded-2xl border border-purple-100">
+                    <div>
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="bg-purple-600 text-white text-xs font-bold px-2 py-0.5 rounded-md">NCERT Ex 7.3</span>
+                            <h2 class="heading-font text-2xl font-bold text-purple-950">Lowest Terms Machine</h2>
+                        </div>
+                        <p class="text-sm text-slate-600">Feed fractions into the machine to divide by common factors until simplified!</p>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 space-y-4 shadow-sm">
+                        <div class="flex items-center gap-3">
+                            <label class="w-28 text-xs font-bold text-slate-500 uppercase">Numerator:</label>
+                            <input id="simp-num-input" type="number" min="1" max="500" value="64" class="w-full bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 font-bold text-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500">
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <label class="w-28 text-xs font-bold text-slate-500 uppercase">Denominator:</label>
+                            <input id="simp-den-input" type="number" min="1" max="500" value="144" class="w-full bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 font-bold text-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500">
+                        </div>
+
+                        <button onclick="runSimplifierMachine()" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 rounded-xl shadow-lg transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-bolt"></i> Run Simplifier Machine!
+                        </button>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-2">Try Textbook Questions:</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="setSimplifierPreset(64, 144)" class="bg-purple-100 hover:bg-purple-200 text-purple-800 font-bold py-2 rounded-xl text-xs transition">64 / 144 (NCERT)</button>
+                            <button onclick="setSimplifierPreset(12, 18)" class="bg-purple-100 hover:bg-purple-200 text-purple-800 font-bold py-2 rounded-xl text-xs transition">12 / 18</button>
+                            <button onclick="setSimplifierPreset(36, 81)" class="bg-purple-100 hover:bg-purple-200 text-purple-800 font-bold py-2 rounded-xl text-xs transition">36 / 81</button>
+                            <button onclick="setSimplifierPreset(15, 25)" class="bg-purple-100 hover:bg-purple-200 text-purple-800 font-bold py-2 rounded-xl text-xs transition">15 / 25</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Animated Machine Output -->
+                <div class="w-full lg:w-2/3 space-y-6">
+                    <div class="bg-slate-900 text-white p-6 rounded-2xl shadow-xl border border-slate-800 flex flex-col items-center justify-center relative overflow-hidden min-h-[360px]">
+                        
+                        <!-- Gear Icons -->
+                        <div class="absolute top-4 left-4 text-slate-800 text-6xl gear-spin pointer-events-none">
+                            <i class="fa-solid fa-gear"></i>
+                        </div>
+                        <div class="absolute bottom-4 right-4 text-slate-800 text-7xl gear-spin-rev pointer-events-none">
+                            <i class="fa-solid fa-gear"></i>
+                        </div>
+
+                        <div id="machine-step-container" class="w-full space-y-4 z-10">
+                            <!-- Steps rendered dynamically -->
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- ================= MODULE 4: FRACTION STRIP BUILDER ================= -->
+        <section id="tab-strips" class="tab-content bg-white p-6 rounded-3xl shadow-md border border-slate-200 hidden">
+            <div class="space-y-6">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-emerald-50 p-6 rounded-2xl border border-emerald-100">
+                    <div>
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="bg-emerald-600 text-white text-xs font-bold px-2 py-0.5 rounded-md">NCERT Ex 7.4</span>
+                            <h2 class="heading-font text-2xl font-bold text-emerald-950">Fractional Unit Strip Wall</h2>
+                        </div>
+                        <p class="text-sm text-slate-600">Discover unit lengths! Tap smaller fraction tiles to fill the target strip exactly.</p>
+                    </div>
+
+                    <!-- Target Selector -->
+                    <div class="flex items-center gap-2 bg-white p-2 rounded-xl border border-slate-200">
+                        <span class="text-xs font-bold text-slate-500 uppercase px-2">Target Goal:</span>
+                        <button onclick="setStripTarget(1, 2)" id="btn-target-1-2" class="strip-target-btn bg-emerald-600 text-white font-bold px-3 py-1.5 rounded-lg text-sm transition">1/2</button>
+                        <button onclick="setStripTarget(3, 4)" id="btn-target-3-4" class="strip-target-btn bg-slate-100 text-slate-700 font-bold px-3 py-1.5 rounded-lg text-sm transition">3/4</button>
+                        <button onclick="setStripTarget(2, 3)" id="btn-target-2-3" class="strip-target-btn bg-slate-100 text-slate-700 font-bold px-3 py-1.5 rounded-lg text-sm transition">2/3</button>
+                    </div>
+                </div>
+
+                <!-- Interactive Ruler Workspace -->
+                <div class="bg-slate-900 text-white p-6 rounded-2xl shadow-inner space-y-6">
+                    <!-- Target Ruler Bar -->
+                    <div>
+                        <div class="flex justify-between items-center text-xs text-slate-400 font-bold uppercase mb-2">
+                            <span>Target Bar Reference</span>
+                            <span id="strip-target-label" class="text-emerald-400 font-bold text-base">Goal: 1/2</span>
+                        </div>
+                        <div class="w-full bg-slate-800 h-12 rounded-xl p-1 relative overflow-hidden border border-slate-700 flex">
+                            <div id="strip-target-fill" class="bg-emerald-500 h-full rounded-lg flex items-center justify-center font-bold text-white transition-all duration-300" style="width: 50%;">
+                                Target Length
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- User Builder Slot -->
+                    <div>
+                        <div class="flex justify-between items-center text-xs text-slate-400 font-bold uppercase mb-2">
+                            <span>Your Construction Area</span>
+                            <span id="strip-current-sum" class="text-amber-400 font-bold text-base">Current Sum = 0</span>
+                        </div>
+                        <div id="strip-user-workspace" class="w-full bg-slate-800 h-14 rounded-xl p-1 relative border-2 border-dashed border-amber-400/50 flex items-center gap-1 overflow-x-auto min-h-[56px]">
+                            <!-- Dropped tiles inserted here -->
+                        </div>
+                    </div>
+
+                    <!-- Actions -->
+                    <div class="flex justify-between items-center">
+                        <button onclick="clearStripWorkspace()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2 px-4 rounded-xl text-xs transition flex items-center gap-2">
+                            <i class="fa-solid fa-trash-can"></i> Clear Workspace
+                        </button>
+                        <div id="strip-status-message" class="text-sm font-bold text-amber-300">
+                            Click unit fraction tiles below to add them!
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Available Fraction Tiles Palette -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-3">Unit Fraction Palette (Tap to Add):</label>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+                        <button onclick="addStripTile(1, 2)" class="bounce-hover bg-sky-500 text-white font-bold py-3 rounded-xl shadow transition text-center">
+                            1 / 2
+                        </button>
+                        <button onclick="addStripTile(1, 3)" class="bounce-hover bg-indigo-500 text-white font-bold py-3 rounded-xl shadow transition text-center">
+                            1 / 3
+                        </button>
+                        <button onclick="addStripTile(1, 4)" class="bounce-hover bg-purple-500 text-white font-bold py-3 rounded-xl shadow transition text-center">
+                            1 / 4
+                        </button>
+                        <button onclick="addStripTile(1, 6)" class="bounce-hover bg-pink-500 text-white font-bold py-3 rounded-xl shadow transition text-center">
+                            1 / 6
+                        </button>
+                        <button onclick="addStripTile(1, 8)" class="bounce-hover bg-amber-500 text-white font-bold py-3 rounded-xl shadow transition text-center">
+                            1 / 8
+                        </button>
+                        <button onclick="addStripTile(1, 12)" class="bounce-hover bg-emerald-500 text-white font-bold py-3 rounded-xl shadow transition text-center">
+                            1 / 12
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= MODULE 5: PRACTICE & QUIZ ZONE ================= -->
+        <section id="tab-quiz" class="tab-content bg-white p-6 rounded-3xl shadow-md border border-slate-200 hidden">
+            <div class="max-w-3xl mx-auto space-y-6">
+                
+                <div class="flex items-center justify-between border-b border-slate-200 pb-4">
+                    <div>
+                        <span class="bg-rose-500 text-white text-xs font-bold px-2.5 py-0.5 rounded-md">NCERT Chapter Test</span>
+                        <h2 class="heading-font text-2xl md:text-3xl font-bold text-slate-800">Fractions Mastery Quiz</h2>
+                    </div>
+                    <div class="bg-rose-50 text-rose-700 px-4 py-2 rounded-2xl font-bold text-sm border border-rose-100 flex items-center gap-2">
+                        <i class="fa-solid fa-bullseye"></i>
+                        <span>Question <span id="quiz-curr-q">1</span> of 5</span>
+                    </div>
+                </div>
+
+                <!-- Quiz Card Container -->
+                <div id="quiz-card" class="bg-slate-50 p-6 md:p-8 rounded-2xl border border-slate-200 space-y-6">
+                    <!-- Question Prompt Injected Here -->
+                    <div id="quiz-question-prompt" class="text-lg md:text-xl font-bold text-slate-800 leading-snug">
+                        Loading question...
+                    </div>
+
+                    <!-- Dynamic Options -->
+                    <div id="quiz-options-container" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <!-- Options injected by JS -->
+                    </div>
+
+                    <!-- Feedback Box -->
+                    <div id="quiz-feedback" class="hidden p-4 rounded-xl text-sm font-semibold flex items-start gap-3">
+                        <!-- Feedback content -->
+                    </div>
+
+                    <!-- Action Controls -->
+                    <div class="flex justify-between items-center pt-2">
+                        <button id="quiz-hint-btn" onclick="toggleQuizHint()" class="text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1.5">
+                            <i class="fa-solid fa-lightbulb text-amber-500"></i> Need a Hint?
+                        </button>
+                        <button id="quiz-next-btn" onclick="nextQuizQuestion()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 px-6 rounded-xl shadow transition hidden">
+                            Next Question <i class="fa-solid fa-arrow-right ml-1"></i>
+                        </button>
+                    </div>
+
+                    <!-- Hint Box -->
+                    <div id="quiz-hint-box" class="hidden bg-amber-50 border border-amber-200 p-3.5 rounded-xl text-xs text-amber-900">
+                        <!-- Hint text -->
+                    </div>
+                </div>
+
+                <!-- Quiz Completion Summary (Hidden by default) -->
+                <div id="quiz-summary" class="hidden bg-gradient-to-br from-indigo-900 to-purple-900 text-white p-8 rounded-3xl text-center space-y-6 shadow-2xl">
+                    <div class="w-20 h-20 bg-yellow-400 text-slate-900 rounded-full flex items-center justify-center text-4xl mx-auto shadow-lg">
+                        <i class="fa-solid fa-trophy"></i>
+                    </div>
+                    <h3 class="heading-font text-3xl font-bold">Awesome Job, Champ!</h3>
+                    <p class="text-slate-200 text-base">You completed the NCERT Class 6 Fractions Challenge!</p>
+                    <div class="text-4xl font-bold text-yellow-300 heading-font" id="quiz-final-score">5 / 5 Correct</div>
+                    <button onclick="restartQuiz()" class="bg-yellow-400 hover:bg-yellow-300 text-slate-900 font-bold py-3 px-8 rounded-2xl shadow-xl transition text-base">
+                        Play Quiz Again
+                    </button>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Simple Footer -->
+    <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500">
+        NCERT Class 6 Mathematics • Chapter 7: Fractions Interactive Playground
+    </footer>
+
+    <!-- JavaScript Application Logic -->
+    <script>
+        let audioEnabled = true;
+        let globalScore = 0;
+
+        // Web Audio Synthesizer for SFX
+        const playSound = (type) => {
+            if (!audioEnabled) return;
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+
+                if (type === 'click') {
+                    osc.frequency.setValueAtTime(400, ctx.currentTime);
+                    gain.gain.setValueAtTime(0.1, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.05);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.05);
+                } else if (type === 'correct') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(523.25, ctx.currentTime); // C5
+                    osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.1); // E5
+                    osc.frequency.setValueAtTime(783.99, ctx.currentTime + 0.2); // G5
+                    gain.gain.setValueAtTime(0.15, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.35);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.35);
+                } else if (type === 'wrong') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(220, ctx.currentTime);
+                    osc.frequency.setValueAtTime(180, ctx.currentTime + 0.15);
+                    gain.gain.setValueAtTime(0.15, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.3);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.3);
+                }
+            } catch(e) {
+                // Audio context fallback
+            }
+        };
+
+        function toggleAudio() {
+            audioEnabled = !audioEnabled;
+            const icon = document.getElementById('sound-icon');
+            icon.className = audioEnabled ? 'fa-solid fa-volume-high' : 'fa-solid fa-volume-xmark';
+        }
+
+        function switchTab(tabId) {
+            playSound('click');
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('tab-active'));
+
+            document.getElementById(tabId).classList.remove('hidden');
+            document.getElementById('btn-' + tabId).classList.add('tab-active');
+
+            if (tabId === 'tab-equivalent') updateEquivalentVisualizer();
+            if (tabId === 'tab-simplifier') runSimplifierMachine();
+        }
+
+        // =========================================================================
+        // MODULE 1: MIXED NUMBERS LOGIC
+        // =========================================================================
+        function updateMixedVisualizer() {
+            const num = parseInt(document.getElementById('mixed-num-slider').value);
+            const den = parseInt(document.getElementById('mixed-den-slider').value);
+
+            document.getElementById('mixed-num-val').innerText = num;
+            document.getElementById('mixed-den-val').innerText = den;
+
+            const wholes = Math.floor(num / den);
+            const remainder = num % den;
+
+            // Header Displays
+            document.getElementById('mixed-fraction-display').innerText = `${num} / ${den}`;
+            
+            if (remainder === 0) {
+                document.getElementById('mixed-result-display').innerHTML = `${wholes} Whole Units`;
+            } else {
+                document.getElementById('mixed-result-display').innerHTML = `${wholes} <sup class="text-xl">${remainder}</sup>/<sub>${den}</sub>`;
+            }
+
+            document.getElementById('mixed-math-step').innerText = `${num} ÷ ${den} = ${wholes} with remainder ${remainder}`;
+
+            // Render Pizza Canvases
+            const container = document.getElementById('mixed-canvas-wrapper');
+            container.innerHTML = '';
+
+            const totalCircles = wholes + (remainder > 0 ? 1 : 0);
+
+            for (let i = 0; i < totalCircles; i++) {
+                const card = document.createElement('div');
+                card.className = 'flex flex-col items-center bg-white p-3 rounded-2xl shadow-sm border border-slate-200';
+                
+                const canvas = document.createElement('canvas');
+                canvas.width = 140;
+                canvas.height = 140;
+                const ctx = canvas.getContext('2d');
+
+                // Determine slices filled for this circle
+                let filledSlices = den;
+                if (i === wholes) {
+                    filledSlices = remainder;
+                }
+
+                drawPizzaCircle(ctx, 70, 70, 60, den, filledSlices);
+
+                const label = document.createElement('span');
+                label.className = 'mt-2 font-bold text-xs text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full';
+                if (i < wholes) {
+                    label.innerText = `Whole #${i+1} (${den}/${den})`;
+                } else {
+                    label.innerText = `Leftover (${remainder}/${den})`;
+                }
+
+                card.appendChild(canvas);
+                card.appendChild(label);
+                container.appendChild(card);
+            }
+        }
+
+        function drawPizzaCircle(ctx, cx, cy, r, totalSlices, filledSlices) {
+            const sliceAngle = (2 * Math.PI) / totalSlices;
+
+            for (let i = 0; i < totalSlices; i++) {
+                const startAngle = i * sliceAngle - Math.PI / 2;
+                const endAngle = startAngle + sliceAngle;
+
+                ctx.beginPath();
+                ctx.moveTo(cx, cy);
+                ctx.arc(cx, cy, r, startAngle, endAngle);
+                ctx.closePath();
+
+                if (i < filledSlices) {
+                    ctx.fillStyle = '#6C5CE7'; // Primary filled color
+                    ctx.fill();
+                } else {
+                    ctx.fillStyle = '#F1F5F9'; // Unfilled color
+                    ctx.fill();
+                }
+
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+            }
+        }
+
+        function setMixedPreset(n, d) {
+            playSound('click');
+            document.getElementById('mixed-num-slider').value = n;
+            document.getElementById('mixed-den-slider').value = d;
+            updateMixedVisualizer();
+        }
+
+        // =========================================================================
+        // MODULE 2: EQUIVALENT FRACTIONS LOGIC
+        // =========================================================================
+        let eqBaseNum = 2;
+        let eqBaseDen = 6;
+
+        function setEquivalentBase(n, d) {
+            playSound('click');
+            eqBaseNum = n;
+            eqBaseDen = d;
+            updateEquivalentVisualizer();
+        }
+
+        function updateEquivalentVisualizer() {
+            const k = parseInt(document.getElementById('eq-multiplier-slider').value);
+            document.getElementById('eq-multiplier-val').innerText = 'x' + k;
+
+            const newNum = eqBaseNum * k;
+            const newDen = eqBaseDen * k;
+
+            document.getElementById('eq-orig-text').innerText = `${eqBaseNum} / ${eqBaseDen}`;
+            document.getElementById('eq-new-text').innerText = `${newNum} / ${newDen}`;
+
+            document.getElementById('eq-equation-banner').innerHTML = `
+                <span>${eqBaseNum}/${eqBaseDen}</span>
+                <span class="text-yellow-400">× (${k}/${k})</span>
+                <span>=</span>
+                <span class="text-emerald-400">${newNum}/${newDen}</span>
+            `;
+
+            // Draw Canvases
+            const c1 = document.getElementById('canvas-eq-1');
+            const c2 = document.getElementById('canvas-eq-2');
+            
+            drawPizzaCircle(c1.getContext('2d'), 110, 110, 95, eqBaseDen, eqBaseNum);
+            drawPizzaCircle(c2.getContext('2d'), 110, 110, 95, newDen, newNum);
+        }
+
+        // =========================================================================
+        // MODULE 3: FRACTION SIMPLIFIER MACHINE LOGIC
+        // =========================================================================
+        function gcd(a, b) {
+            return b === 0 ? a : gcd(b, a % b);
+        }
+
+        function setSimplifierPreset(n, d) {
+            playSound('click');
+            document.getElementById('simp-num-input').value = n;
+            document.getElementById('simp-den-input').value = d;
+            runSimplifierMachine();
+        }
+
+        function runSimplifierMachine() {
+            playSound('click');
+            const n = parseInt(document.getElementById('simp-num-input').value) || 1;
+            const d = parseInt(document.getElementById('simp-den-input').value) || 1;
+
+            const container = document.getElementById('machine-step-container');
+            container.innerHTML = '';
+
+            let currentN = n;
+            let currentD = d;
+            const steps = [];
+
+            steps.push({ n: currentN, d: currentD, factor: null });
+
+            let common = gcd(currentN, currentD);
+            if (common > 1) {
+                // Find small prime factors for step-by-step visual
+                let primes = [2, 3, 5, 7, 11, 13, 17, 19];
+                for (let p of primes) {
+                    while (currentN % p === 0 && currentD % p === 0) {
+                        currentN /= p;
+                        currentD /= p;
+                        steps.push({ n: currentN, d: currentD, factor: p });
+                    }
+                }
+                if (gcd(currentN, currentD) > 1) {
+                    let remGcd = gcd(currentN, currentD);
+                    currentN /= remGcd;
+                    currentD /= remGcd;
+                    steps.push({ n: currentN, d: currentD, factor: remGcd });
+                }
+            }
+
+            // Render Steps
+            steps.forEach((step, idx) => {
+                const stepRow = document.createElement('div');
+                stepRow.className = 'flex flex-col md:flex-row items-center justify-between bg-slate-800 p-4 rounded-xl border border-slate-700 gap-4';
+
+                if (idx === 0) {
+                    stepRow.innerHTML = `
+                        <div class="flex items-center gap-2">
+                            <span class="bg-slate-700 text-slate-300 text-xs px-2 py-1 rounded font-bold">Start</span>
+                            <span class="text-2xl font-bold text-yellow-400 heading-font">${step.n} / ${step.d}</span>
+                        </div>
+                        <div class="text-xs text-slate-400">Original Fraction Input</div>
+                    `;
+                } else {
+                    stepRow.innerHTML = `
+                        <div class="flex items-center gap-3">
+                            <div class="bg-purple-600 text-white text-xs font-bold px-2.5 py-1 rounded-full flex items-center gap-1">
+                                <i class="fa-solid fa-divide"></i> Divide Top & Bottom by ${step.factor}
+                            </div>
+                            <span class="text-2xl font-bold text-emerald-400 heading-font">${step.n} / ${step.d}</span>
+                        </div>
+                        <div class="text-xs text-slate-400">Step #${idx}</div>
+                    `;
+                }
+
+                container.appendChild(stepRow);
+            });
+
+            // Final Result Badge
+            const final = steps[steps.length - 1];
+            const summaryBox = document.createElement('div');
+            summaryBox.className = 'bg-emerald-900/60 border border-emerald-500/50 p-4 rounded-xl text-center space-y-1 mt-4';
+            summaryBox.innerHTML = `
+                <div class="text-xs uppercase text-emerald-300 font-bold tracking-wider">Lowest Terms (Simplified Form)</div>
+                <div class="text-3xl font-bold text-white heading-font">${final.n} / ${final.d}</div>
+            `;
+            container.appendChild(summaryBox);
+        }
+
+        // =========================================================================
+        // MODULE 4: FRACTION STRIP BUILDER LOGIC
+        // =========================================================================
+        let targetNum = 1;
+        let targetDen = 2;
+        let userTiles = [];
+
+        function setStripTarget(n, d) {
+            playSound('click');
+            targetNum = n;
+            targetDen = d;
+            
+            document.querySelectorAll('.strip-target-btn').forEach(btn => {
+                btn.className = 'strip-target-btn bg-slate-100 text-slate-700 font-bold px-3 py-1.5 rounded-lg text-sm transition';
+            });
+            document.getElementById(`btn-target-${n}-${d}`).className = 'strip-target-btn bg-emerald-600 text-white font-bold px-3 py-1.5 rounded-lg text-sm transition';
+
+            document.getElementById('strip-target-label').innerText = `Goal: ${n}/${d}`;
+            document.getElementById('strip-target-fill').style.width = `${(n / d) * 100}%`;
+            document.getElementById('strip-target-fill').innerText = `${n}/${d}`;
+
+            clearStripWorkspace();
+        }
+
+        function addStripTile(n, d) {
+            playSound('click');
+            userTiles.push({ n, d, val: n / d });
+            renderStripWorkspace();
+        }
+
+        function clearStripWorkspace() {
+            playSound('click');
+            userTiles = [];
+            renderStripWorkspace();
+        }
+
+        function renderStripWorkspace() {
+            const container = document.getElementById('strip-user-workspace');
+            container.innerHTML = '';
+
+            let currentSum = 0;
+            userTiles.forEach((t, i) => {
+                currentSum += t.val;
+
+                const tile = document.createElement('div');
+                tile.className = 'bg-amber-400 text-slate-900 font-bold px-3 py-2 rounded-lg text-xs flex items-center gap-1 shadow shrink-0 cursor-pointer hover:bg-amber-300 transition';
+                tile.innerHTML = `<span>${t.n}/${t.d}</span> <i class="fa-solid fa-xmark text-[10px] opacity-60"></i>`;
+                tile.onclick = () => {
+                    userTiles.splice(i, 1);
+                    renderStripWorkspace();
+                };
+                container.appendChild(tile);
+            });
+
+            // Target check
+            const targetVal = targetNum / targetDen;
+            const diff = Math.abs(currentSum - targetVal);
+
+            document.getElementById('strip-current-sum').innerText = `Current Sum = ${userTiles.length > 0 ? formatFractionSum(userTiles) : '0'}`;
+
+            const msg = document.getElementById('strip-status-message');
+            if (diff < 0.0001) {
+                msg.innerHTML = `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-circle-check"></i> Perfect Match! ${userTiles.length} pieces equal ${targetNum}/${targetDen}!</span>`;
+                playSound('correct');
+            } else if (currentSum > targetVal) {
+                msg.innerHTML = `<span class="text-rose-400 font-bold"><i class="fa-solid fa-circle-exclamation"></i> Too long! You exceeded the goal.</span>`;
+            } else {
+                msg.innerText = `Keep adding pieces to reach ${targetNum}/${targetDen}!`;
+            }
+        }
+
+        function formatFractionSum(tiles) {
+            let sum = tiles.reduce((acc, curr) => acc + curr.val, 0);
+            return sum.toFixed(2);
+        }
+
+        // =========================================================================
+        // MODULE 5: QUIZ & CHALLENGE ZONE
+        // =========================================================================
+        const quizQuestions = [
+            {
+                prompt: "1. Mixed Numbers: How many whole units are contained in the improper fraction 8/3?",
+                options: ["1 Whole", "2 Wholes", "3 Wholes", "4 Wholes"],
+                answer: 1,
+                hint: "Divide 8 by 3! 8 ÷ 3 = 2 with a remainder of 2. So it has 2 whole units!"
+            },
+            {
+                prompt: "2. Equivalent Fractions: Which of the following is equivalent to 2/6?",
+                options: ["1/3", "3/6", "4/8", "2/3"],
+                answer: 0,
+                hint: "Divide top and bottom by 2: (2÷2)/(6÷2) = 1/3!"
+            },
+            {
+                prompt: "3. Simplifying Fractions: Express 64/144 in its lowest terms.",
+                options: ["8/18", "4/9", "2/3", "16/36"],
+                answer: 1,
+                hint: "Divide top and bottom by 16 (or step-by-step by 2 and 4) until no common factors remain = 4/9!"
+            },
+            {
+                prompt: "4. Fractional Units: How many 1/6 pieces are needed to equal a total length of 1/2?",
+                options: ["2 pieces", "3 pieces", "4 pieces", "6 pieces"],
+                answer: 1,
+                hint: "3 × (1/6) = 3/6 = 1/2. You need 3 pieces!"
+            },
+            {
+                prompt: "5. Mixed Numbers: Convert 11/5 into a mixed number.",
+                options: ["2 1/5", "2 2/5", "1 4/5", "3 1/5"],
+                answer: 0,
+                hint: "11 ÷ 5 = 2 with remainder 1. So it equals 2 1/5!"
+            }
+        ];
+
+        let currentQuizIndex = 0;
+        let quizScore = 0;
+
+        function loadQuizQuestion() {
+            const q = quizQuestions[currentQuizIndex];
+            document.getElementById('quiz-curr-q').innerText = currentQuizIndex + 1;
+            document.getElementById('quiz-question-prompt').innerText = q.prompt;
+
+            const optsContainer = document.getElementById('quiz-options-container');
+            optsContainer.innerHTML = '';
+
+            document.getElementById('quiz-feedback').className = 'hidden';
+            document.getElementById('quiz-next-btn').classList.add('hidden');
+            document.getElementById('quiz-hint-box').classList.add('hidden');
+
+            q.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'quiz-opt-btn bg-white hover:bg-slate-100 text-slate-800 font-bold p-4 rounded-xl border border-slate-200 text-left transition shadow-sm flex items-center justify-between';
+                btn.innerHTML = `<span>${opt}</span> <i class="fa-regular fa-circle text-slate-300"></i>`;
+                btn.onclick = () => checkQuizAnswer(idx);
+                optsContainer.appendChild(btn);
+            });
+        }
+
+        function checkQuizAnswer(selectedIdx) {
+            const q = quizQuestions[currentQuizIndex];
+            const opts = document.querySelectorAll('.quiz-opt-btn');
+            const feedback = document.getElementById('quiz-feedback');
+
+            opts.forEach(btn => btn.disabled = true);
+
+            if (selectedIdx === q.answer) {
+                playSound('correct');
+                quizScore++;
+                globalScore += 20;
+                document.getElementById('global-score').innerText = globalScore;
+
+                opts[selectedIdx].className = 'quiz-opt-btn bg-emerald-100 border-2 border-emerald-500 text-emerald-900 font-bold p-4 rounded-xl text-left flex items-center justify-between';
+                opts[selectedIdx].querySelector('i').className = 'fa-solid fa-circle-check text-emerald-600 text-xl';
+
+                feedback.className = 'p-4 rounded-xl text-sm font-semibold bg-emerald-100 text-emerald-900 border border-emerald-200 flex items-center gap-3';
+                feedback.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-600 text-xl"></i> Spot on! That's correct.`;
+            } else {
+                playSound('wrong');
+                opts[selectedIdx].className = 'quiz-opt-btn bg-rose-100 border-2 border-rose-500 text-rose-900 font-bold p-4 rounded-xl text-left flex items-center justify-between';
+                opts[selectedIdx].querySelector('i').className = 'fa-solid fa-circle-xmark text-rose-600 text-xl';
+
+                opts[q.answer].className = 'quiz-opt-btn bg-emerald-50 border-2 border-emerald-400 text-emerald-900 font-bold p-4 rounded-xl text-left flex items-center justify-between';
+
+                feedback.className = 'p-4 rounded-xl text-sm font-semibold bg-rose-100 text-rose-900 border border-rose-200 flex items-center gap-3';
+                feedback.innerHTML = `<i class="fa-solid fa-circle-xmark text-rose-600 text-xl"></i> Oops! The correct answer was: <strong>${q.options[q.answer]}</strong>`;
+            }
+
+            document.getElementById('quiz-next-btn').classList.remove('hidden');
+        }
+
+        function toggleQuizHint() {
+            playSound('click');
+            const hintBox = document.getElementById('quiz-hint-box');
+            hintBox.innerText = quizQuestions[currentQuizIndex].hint;
+            hintBox.classList.toggle('hidden');
+        }
+
+        function nextQuizQuestion() {
+            playSound('click');
+            currentQuizIndex++;
+            if (currentQuizIndex < quizQuestions.length) {
+                loadQuizQuestion();
+            } else {
+                document.getElementById('quiz-card').classList.add('hidden');
+                document.getElementById('quiz-summary').classList.remove('hidden');
+                document.getElementById('quiz-final-score').innerText = `${quizScore} / ${quizQuestions.length} Correct`;
+            }
+        }
+
+        function restartQuiz() {
+            playSound('click');
+            currentQuizIndex = 0;
+            quizScore = 0;
+            document.getElementById('quiz-summary').classList.add('hidden');
+            document.getElementById('quiz-card').classList.remove('hidden');
+            loadQuizQuestion();
+        }
+
+        // On Window Initial Load
+        window.onload = function() {
+            updateMixedVisualizer();
+            updateEquivalentVisualizer();
+            runSimplifierMachine();
+            setStripTarget(1, 2);
+            loadQuizQuestion();
+        };
+    </script>
+</body>
+</html>
