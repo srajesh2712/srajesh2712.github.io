@@ -1,0 +1,1401 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive Derivative & Gradient Descent Explorer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Custom range slider styling for crisp educational controls */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #334155;
+    }
+    .light input[type="range"]::-webkit-slider-runnable-track {
+      background: #cbd5e1;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 18px;
+      width: 18px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #0f172a;
+      margin-top: -6px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+      transition: transform 0.12s ease, background-color 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background: #7dd3fc;
+    }
+    canvas {
+      touch-action: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased selection:bg-sky-500/30">
+  <!-- Main Application Shell -->
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-5 flex flex-col gap-5">
+    
+    <!-- Header & Navigation Tabs -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-400/30 text-sky-400 font-mono font-bold text-sm">
+            ∂L
+          </span>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">
+            Calculus & Gradient Descent Lab
+          </h1>
+        </div>
+        <p class="text-xs sm:text-sm text-slate-400 mt-1">
+          Visualizing tangent slopes, secant limits (<span class="font-mono text-slate-300">h → 0</span>), and partial derivatives on MSE.
+        </p>
+      </div>
+
+      <!-- View Switcher Tabs -->
+      <nav class="flex bg-slate-950 p-1.5 rounded-xl border border-slate-800 self-start md:self-auto w-full md:w-auto">
+        <button
+          id="tab-btn-1"
+          onclick="switchTab(1)"
+          class="flex-1 md:flex-none px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-all duration-150 bg-sky-500 text-slate-950 shadow-sm"
+        >
+          1. Derivative = Tangent Slope
+        </button>
+        <button
+          id="tab-btn-2"
+          onclick="switchTab(2)"
+          class="flex-1 md:flex-none px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-all duration-150 text-slate-400 hover:text-white"
+        >
+          2. MSE & Partial Derivatives
+        </button>
+      </nav>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 1: DERIVATIVE = TANGENT SLOPE                                     -->
+    <!-- ===================================================================== -->
+    <main id="view-1" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      
+      <!-- Left / Top Interactive Canvas Area -->
+      <section class="lg:col-span-8 bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col gap-3 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-semibold text-white">Loss Curve & Tangent Line Geometry</h2>
+            <p class="text-xs text-slate-400">Drag the glowing point <span class="text-sky-400 font-mono">w</span> directly on the graph or use the sliders.</p>
+          </div>
+          <!-- Legend Pills -->
+          <div class="flex flex-wrap items-center gap-3 text-xs">
+            <span class="flex items-center gap-1.5 text-slate-300">
+              <span class="w-3 h-0.5 bg-sky-400 inline-block"></span> Curve L(w)
+            </span>
+            <span class="flex items-center gap-1.5 text-amber-300">
+              <span class="w-3 h-0.5 bg-amber-400 inline-block"></span> Tangent (Exact dL/dw)
+            </span>
+            <span id="secant-legend" class="flex items-center gap-1.5 text-purple-300">
+              <span class="w-3 h-0.5 bg-purple-400 border-b border-dashed inline-block"></span> Secant (Step h)
+            </span>
+            <span class="flex items-center gap-1.5 text-emerald-400">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></span> Downhill Step (-α·slope)
+            </span>
+          </div>
+        </div>
+
+        <!-- Responsive Canvas Wrapper -->
+        <div class="relative w-full h-[360px] sm:h-[430px] bg-slate-950 rounded-xl border border-slate-800/80 overflow-hidden">
+          <canvas id="canvas-tab1" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+          
+          <!-- Floating Formula Badge inside canvas -->
+          <div class="absolute top-3 left-3 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-xl px-3.5 py-2 text-xs font-mono shadow-lg pointer-events-none">
+            <div id="t1-formula-display" class="text-sky-300 font-semibold">L(w) = w²</div>
+            <div id="t1-deriv-formula-display" class="text-amber-300 mt-0.5">dL/dw = 2w</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Controls & Live Math Inspector -->
+      <aside class="lg:col-span-4 flex flex-col gap-4">
+        
+        <!-- Function Selector & Sliders Card -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col gap-4 shadow-xl">
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+              1. Choose Error Function L(w)
+            </label>
+            <div class="grid grid-cols-3 gap-2">
+              <button onclick="setFunc1('quad')" id="fn-quad" class="fn-btn px-2.5 py-2 rounded-xl text-xs font-mono font-semibold border border-sky-400 bg-sky-500/20 text-sky-300 transition">
+                w²
+              </button>
+              <button onclick="setFunc1('shifted')" id="fn-shifted" class="fn-btn px-2.5 py-2 rounded-xl text-xs font-mono font-semibold border border-slate-700 bg-slate-950 text-slate-400 hover:text-white transition">
+                w² + 2w + 2
+              </button>
+              <button onclick="setFunc1('quartic')" id="fn-quartic" class="fn-btn px-2.5 py-2 rounded-xl text-xs font-mono font-semibold border border-slate-700 bg-slate-950 text-slate-400 hover:text-white transition">
+                0.2w⁴ - w² + 2
+              </button>
+            </div>
+          </div>
+
+          <!-- Slider: Parameter w -->
+          <div class="bg-slate-950/70 border border-slate-800/90 rounded-xl p-3.5">
+            <div class="flex justify-between items-center mb-1.5">
+              <label for="slider-w1" class="text-xs font-semibold text-slate-300">Parameter Position (<span class="font-mono text-sky-400">w</span>)</label>
+              <span id="val-w1" class="font-mono text-sm font-bold text-sky-400">2.00</span>
+            </div>
+            <input id="slider-w1" type="range" min="-3.5" max="3.5" step="0.01" value="2.00" class="w-full" />
+            <div class="flex justify-between text-[11px] text-slate-500 font-mono mt-1">
+              <span>-3.5</span>
+              <span>0.0</span>
+              <span>+3.5</span>
+            </div>
+          </div>
+
+          <!-- Slider: Step Size h (Secant -> Tangent limit) -->
+          <div class="bg-slate-950/70 border border-slate-800/90 rounded-xl p-3.5">
+            <div class="flex justify-between items-center mb-1.5">
+              <label for="slider-h1" class="text-xs font-semibold text-slate-300">Secant Step Size (<span class="font-mono text-purple-400">h</span>)</label>
+              <span id="val-h1" class="font-mono text-sm font-bold text-purple-400">1.20</span>
+            </div>
+            <input id="slider-h1" type="range" min="0" max="2.0" step="0.01" value="1.20" class="w-full" />
+            <div class="flex items-center justify-between mt-2">
+              <span class="text-[11px] text-slate-400">Shrink <span class="font-mono text-purple-300">h → 0</span> to match tangent</span>
+              <button onclick="animateShrinkH()" class="px-2.5 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/30 border border-purple-400/40 text-purple-300 text-xs font-semibold transition">
+                Animate h → 0
+              </button>
+            </div>
+          </div>
+
+          <!-- Take Gradient Descent Step Button -->
+          <button
+            onclick="stepTab1GD()"
+            class="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/20 transition flex items-center justify-center gap-2"
+          >
+            <span>Take Downhill Step (w ← w - 0.2 · dL/dw)</span>
+          </button>
+        </div>
+
+        <!-- Live Telemetry Card -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col gap-3 shadow-xl">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Live Calculus Readout</h3>
+          
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+              <div class="text-[11px] text-slate-400">Loss Value L(w)</div>
+              <div id="readout-loss1" class="font-mono text-base font-bold text-white mt-0.5">4.000</div>
+            </div>
+            <div class="bg-slate-950 border border-amber-500/30 rounded-xl p-3">
+              <div class="text-[11px] text-amber-300/80">Tangent Slope (dL/dw)</div>
+              <div id="readout-slope1" class="font-mono text-base font-bold text-amber-400 mt-0.5">+4.000</div>
+            </div>
+            <div class="bg-slate-950 border border-purple-500/30 rounded-xl p-3 col-span-2">
+              <div class="flex justify-between items-center">
+                <span class="text-[11px] text-purple-300/80">Secant Slope: [L(w+h) - L(w)] / h</span>
+                <span id="readout-secant1" class="font-mono text-sm font-bold text-purple-400">+5.200</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Plain-English Interpretation Box -->
+          <div id="t1-insight-box" class="bg-emerald-950/40 border border-emerald-500/30 rounded-xl p-3.5 text-xs leading-relaxed text-emerald-200">
+            Slope is <strong>positive (+4.00)</strong>: increasing <span class="font-mono">w</span> makes error go UP. Gradient descent subtracts the slope to move <span class="font-mono">w</span> <strong>left (downhill)</strong>.
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 2: LINEAR REGRESSION & PARTIAL DERIVATIVES ON MSE                 -->
+    <!-- ===================================================================== -->
+    <main id="view-2" class="hidden grid-cols-1 lg:grid-cols-12 gap-5">
+      
+      <!-- Left/Center Dual Visualizers: Data Fit + MSE Loss Landscape -->
+      <div class="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-5">
+        
+        <!-- Plot A: Scatter Plot & Fitted Line y = wx + b -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3 shadow-xl">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold text-white">1. Data & Regression Line</h2>
+              <p class="text-xs text-slate-400">Dashed red lines show vertical errors <span class="font-mono text-rose-300">(yᵢ - ŷᵢ)</span>.</p>
+            </div>
+            <button onclick="randomizeDataset()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition">
+              New Data
+            </button>
+          </div>
+
+          <div class="relative w-full h-[320px] sm:h-[360px] bg-slate-950 rounded-xl border border-slate-800 overflow-hidden">
+            <canvas id="canvas-regression" class="w-full h-full block"></canvas>
+            <div class="absolute top-2.5 left-2.5 bg-slate-900/90 backdrop-blur border border-slate-700/80 rounded-lg px-3 py-1.5 text-xs font-mono text-sky-300">
+              ŷ = <span id="eq-w">0.00</span>x + <span id="eq-b">0.00</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Plot B: 2D MSE Contour Bowl L(w, b) -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3 shadow-xl">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold text-white">2. MSE Loss Bowl L(w, b)</h2>
+              <p class="text-xs text-slate-400">Click/drag anywhere on the bowl to place <span class="font-mono text-amber-300">(w, b)</span>.</p>
+            </div>
+            <span class="px-2 py-1 rounded-md bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-mono">
+              ★ = Min MSE
+            </span>
+          </div>
+
+          <div class="relative w-full h-[320px] sm:h-[360px] bg-slate-950 rounded-xl border border-slate-800 overflow-hidden">
+            <canvas id="canvas-contour" class="w-full h-full block cursor-crosshair"></canvas>
+            <div class="absolute bottom-2.5 left-2.5 right-2.5 flex justify-between items-center bg-slate-900/90 backdrop-blur border border-slate-700/80 rounded-lg px-3 py-1.5 text-[11px] font-mono">
+              <span class="text-amber-300">● Current (w, b)</span>
+              <span class="text-emerald-400">➔ Negative Gradient (-∇L)</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Bottom Banner: Handwritten Notebook Formula Connection -->
+        <section class="md:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="space-y-1.5">
+              <div class="text-xs font-semibold uppercase tracking-wider text-sky-400">Connecting Your Notes to the Simulation</div>
+              <div class="font-mono text-xs sm:text-sm text-slate-200 bg-slate-950 px-3.5 py-2.5 rounded-xl border border-slate-800 overflow-x-auto">
+                <div>MSE = L(w, b) = (1/n) Σ (yᵢ - b - wxᵢ)²</div>
+                <div class="text-amber-300 mt-1">∂L/∂w = (-2/n) Σ xᵢ(yᵢ - b - wxᵢ) &nbsp;|&nbsp; <span class="text-purple-300">∂L/∂b = (-2/n) Σ (yᵢ - b - wxᵢ)</span></div>
+              </div>
+            </div>
+            <div class="text-xs text-slate-400 max-w-md leading-relaxed">
+              Each partial derivative isolates <strong class="text-slate-200">one axis</strong> of the loss bowl. <span class="font-mono text-amber-300">∂L/∂w</span> measures steepness left-to-right (weight), while <span class="font-mono text-purple-300">∂L/∂b</span> measures steepness bottom-to-top (bias). Together they form the gradient vector pointing straight uphill—so we step in the <strong class="text-emerald-400">opposite direction</strong>.
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Controls & Partial Derivative Telemetry -->
+      <aside class="lg:col-span-4 flex flex-col gap-4">
+        
+        <!-- Parameter & Training Controls -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col gap-4 shadow-xl">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Parameters & Optimizer</h3>
+            <span id="step-counter" class="font-mono text-xs px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300">Step: 0</span>
+          </div>
+
+          <!-- Weight w Slider -->
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+            <div class="flex justify-between items-center mb-1">
+              <label for="slider-w2" class="text-xs font-semibold text-slate-300">Weight / Slope (<span class="font-mono text-amber-400">w</span>)</label>
+              <span id="val-w2" class="font-mono text-sm font-bold text-amber-400">-1.50</span>
+            </div>
+            <input id="slider-w2" type="range" min="-3" max="5" step="0.01" value="-1.50" class="w-full" />
+          </div>
+
+          <!-- Bias b Slider -->
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+            <div class="flex justify-between items-center mb-1">
+              <label for="slider-b2" class="text-xs font-semibold text-slate-300">Bias / Intercept (<span class="font-mono text-purple-400">b</span>)</label>
+              <span id="val-b2" class="font-mono text-sm font-bold text-purple-400">4.50</span>
+            </div>
+            <input id="slider-b2" type="range" min="-3" max="6" step="0.01" value="4.50" class="w-full" />
+          </div>
+
+          <!-- Learning Rate alpha Slider -->
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+            <div class="flex justify-between items-center mb-1">
+              <label for="slider-alpha" class="text-xs font-semibold text-slate-300">Learning Rate (<span class="font-mono text-emerald-400">α</span>)</label>
+              <span id="val-alpha" class="font-mono text-sm font-bold text-emerald-400">0.08</span>
+            </div>
+            <input id="slider-alpha" type="range" min="0.01" max="0.25" step="0.01" value="0.08" class="w-full" />
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="grid grid-cols-2 gap-2.5 pt-1">
+            <button
+              onclick="takeMDStep()"
+              class="py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-emerald-500/20 transition"
+            >
+              Take 1 GD Step
+            </button>
+            <button
+              id="btn-autotrain"
+              onclick="toggleAutoTrain()"
+              class="py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-[0.99] text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-sky-500/20 transition"
+            >
+              ▶ Auto Train
+            </button>
+          </div>
+
+          <button
+            onclick="resetTab2()"
+            class="w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition"
+          >
+            Reset Starting Point
+          </button>
+        </div>
+
+        <!-- Live Partial Derivatives Inspector -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col gap-3 shadow-xl">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Live Partial Derivatives</h3>
+
+          <!-- MSE Value -->
+          <div class="bg-slate-950 border border-rose-500/30 rounded-xl p-3 flex items-center justify-between">
+            <div>
+              <div class="text-[11px] text-rose-300/80">Current Loss: MSE L(w, b)</div>
+              <div class="text-[10px] text-slate-500 font-mono" id="optimal-mse-hint">Optimal MSE: 0.24</div>
+            </div>
+            <div id="readout-mse" class="font-mono text-xl font-bold text-rose-400">12.450</div>
+          </div>
+
+          <!-- dL/dw -->
+          <div class="bg-slate-950 border border-amber-500/30 rounded-xl p-3">
+            <div class="flex justify-between items-center">
+              <span class="text-xs font-semibold text-amber-300">∂L / ∂w (Slope along w)</span>
+              <span id="readout-dw" class="font-mono text-base font-bold text-amber-400">-8.420</span>
+            </div>
+            <div id="hint-dw" class="text-[11px] text-slate-400 mt-1">
+              Negative slope → <span class="text-emerald-400 font-semibold">increase w</span> to reduce MSE.
+            </div>
+          </div>
+
+          <!-- dL/db -->
+          <div class="bg-slate-950 border border-purple-500/30 rounded-xl p-3">
+            <div class="flex justify-between items-center">
+              <span class="text-xs font-semibold text-purple-300">∂L / ∂b (Slope along b)</span>
+              <span id="readout-db" class="font-mono text-base font-bold text-purple-400">+3.150</span>
+            </div>
+            <div id="hint-db" class="text-[11px] text-slate-400 mt-1">
+              Positive slope → <span class="text-emerald-400 font-semibold">decrease b</span> to reduce MSE.
+            </div>
+          </div>
+        </div>
+
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    // =========================================================================
+    // STATE & CONFIGURATION
+    // =========================================================================
+    let activeTab = 1;
+
+    // --- Tab 1 State: Single Variable Derivative Explorer ---
+    const tab1 = {
+      funcType: 'quad', // 'quad' | 'shifted' | 'quartic'
+      w: 2.0,
+      h: 1.2,
+      isDragging: false,
+      animatingH: false,
+    };
+
+    const functions1 = {
+      quad: {
+        label: 'L(w) = w²',
+        dLabel: 'dL/dw = 2w',
+        f: (w) => w * w,
+        df: (w) => 2 * w,
+        yMin: -1,
+        yMax: 12,
+      },
+      shifted: {
+        label: 'L(w) = w² + 2w + 2',
+        dLabel: 'dL/dw = 2w + 2  (Min at w = -1)',
+        f: (w) => w * w + 2 * w + 2,
+        df: (w) => 2 * w + 2,
+        yMin: -1,
+        yMax: 15,
+      },
+      quartic: {
+        label: 'L(w) = 0.2w⁴ - w² + 2',
+        dLabel: 'dL/dw = 0.8w³ - 2w',
+        f: (w) => 0.2 * Math.pow(w, 4) - w * w + 2,
+        df: (w) => 0.8 * Math.pow(w, 3) - 2 * w,
+        yMin: -0.5,
+        yMax: 8,
+      },
+    };
+
+    // --- Tab 2 State: Linear Regression & Partial Derivatives ---
+    const tab2 = {
+      points: [],
+      w: -1.5,
+      b: 4.5,
+      alpha: 0.08,
+      steps: 0,
+      trail: [], // history of {w, b}
+      autoTrainId: null,
+      contourCache: null,
+      contourCacheKey: '',
+      optW: 1.4,
+      optB: 1.0,
+      optMSE: 0,
+      isDraggingContour: false,
+      wRange: [-3, 5],
+      bRange: [-3, 6],
+    };
+
+    // =========================================================================
+    // TAB SWITCHING & RESIZE HANDLING
+    // =========================================================================
+    function switchTab(tabNum) {
+      activeTab = tabNum;
+      const v1 = document.getElementById('view-1');
+      const v2 = document.getElementById('view-2');
+      const b1 = document.getElementById('tab-btn-1');
+      const b2 = document.getElementById('tab-btn-2');
+
+      if (tabNum === 1) {
+        v1.classList.remove('hidden');
+        v1.classList.add('grid');
+        v2.classList.add('hidden');
+        v2.classList.remove('grid');
+
+        b1.className = 'flex-1 md:flex-none px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-all duration-150 bg-sky-500 text-slate-950 shadow-sm';
+        b2.className = 'flex-1 md:flex-none px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-all duration-150 text-slate-400 hover:text-white';
+        stopAutoTrain();
+        resizeAndDrawAll();
+      } else {
+        v2.classList.remove('hidden');
+        v2.classList.add('grid');
+        v1.classList.add('hidden');
+        v1.classList.remove('grid');
+
+        b2.className = 'flex-1 md:flex-none px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-all duration-150 bg-sky-500 text-slate-950 shadow-sm';
+        b1.className = 'flex-1 md:flex-none px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-all duration-150 text-slate-400 hover:text-white';
+        resizeAndDrawAll();
+      }
+    }
+
+    function setupCanvasDPI(canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, width: rect.width, height: rect.height };
+    }
+
+    function resizeAndDrawAll() {
+      if (activeTab === 1) {
+        drawTab1();
+      } else {
+        tab2.contourCache = null; // invalidate contour bitmap on resize
+        drawTab2();
+      }
+    }
+
+    window.addEventListener('resize', resizeAndDrawAll);
+
+    // =========================================================================
+    // TAB 1 LOGIC: DERIVATIVE = TANGENT SLOPE
+    // =========================================================================
+    function setFunc1(type) {
+      tab1.funcType = type;
+      document.querySelectorAll('.fn-btn').forEach((btn) => {
+        btn.className = 'fn-btn px-2.5 py-2 rounded-xl text-xs font-mono font-semibold border border-slate-700 bg-slate-950 text-slate-400 hover:text-white transition';
+      });
+      const activeBtn = document.getElementById('fn-' + type);
+      if (activeBtn) {
+        activeBtn.className = 'fn-btn px-2.5 py-2 rounded-xl text-xs font-mono font-semibold border border-sky-400 bg-sky-500/20 text-sky-300 transition';
+      }
+      const fnObj = functions1[type];
+      document.getElementById('t1-formula-display').textContent = fnObj.label;
+      document.getElementById('t1-deriv-formula-display').textContent = fnObj.dLabel;
+      updateTab1UI();
+      drawTab1();
+    }
+
+    document.getElementById('slider-w1').addEventListener('input', (e) => {
+      tab1.w = parseFloat(e.target.value);
+      updateTab1UI();
+      drawTab1();
+    });
+
+    document.getElementById('slider-h1').addEventListener('input', (e) => {
+      tab1.h = parseFloat(e.target.value);
+      updateTab1UI();
+      drawTab1();
+    });
+
+    function animateShrinkH() {
+      if (tab1.animatingH) return;
+      if (tab1.h < 0.05) {
+        tab1.h = 1.5;
+      }
+      tab1.animatingH = true;
+      function step() {
+        tab1.h = Math.max(0, tab1.h - 0.03);
+        document.getElementById('slider-h1').value = tab1.h.toFixed(2);
+        updateTab1UI();
+        drawTab1();
+        if (tab1.h > 0.001) {
+          requestAnimationFrame(step);
+        } else {
+          tab1.h = 0;
+          document.getElementById('slider-h1').value = '0';
+          tab1.animatingH = false;
+          updateTab1UI();
+          drawTab1();
+        }
+      }
+      requestAnimationFrame(step);
+    }
+
+    function stepTab1GD() {
+      const fnObj = functions1[tab1.funcType];
+      const slope = fnObj.df(tab1.w);
+      const lr = 0.2;
+      tab1.w = Math.max(-3.5, Math.min(3.5, tab1.w - lr * slope));
+      document.getElementById('slider-w1').value = tab1.w.toFixed(2);
+      updateTab1UI();
+      drawTab1();
+    }
+
+    function updateTab1UI() {
+      const fnObj = functions1[tab1.funcType];
+      const w = tab1.w;
+      const h = tab1.h;
+      const lw = fnObj.f(w);
+      const slope = fnObj.df(w);
+
+      document.getElementById('val-w1').textContent = w.toFixed(2);
+      document.getElementById('val-h1').textContent = h.toFixed(2);
+      document.getElementById('readout-loss1').textContent = lw.toFixed(3);
+      document.getElementById('readout-slope1').textContent = (slope >= 0 ? '+' : '') + slope.toFixed(3);
+
+      const secantEl = document.getElementById('readout-secant1');
+      if (h > 0.005) {
+        const secSlope = (fnObj.f(w + h) - lw) / h;
+        secantEl.textContent = (secSlope >= 0 ? '+' : '') + secSlope.toFixed(3);
+      } else {
+        secantEl.textContent = (slope >= 0 ? '+' : '') + slope.toFixed(3) + ' (= Tangent!)';
+      }
+
+      const insight = document.getElementById('t1-insight-box');
+      if (Math.abs(slope) < 0.08) {
+        insight.className = 'bg-sky-950/50 border border-sky-400/40 rounded-xl p-3.5 text-xs leading-relaxed text-sky-200';
+        insight.innerHTML = `<strong>Slope ≈ 0 (${slope.toFixed(2)})!</strong> The tangent line is flat. You have reached a local minimum where the error stops decreasing.`;
+      } else if (slope > 0) {
+        insight.className = 'bg-emerald-950/40 border border-emerald-500/30 rounded-xl p-3.5 text-xs leading-relaxed text-emerald-200';
+        insight.innerHTML = `Slope is <strong>positive (+${slope.toFixed(2)})</strong>: curve rises to the right. Subtracting the slope moves <span class="font-mono">w</span> <strong>left (downhill)</strong>.`;
+      } else {
+        insight.className = 'bg-emerald-950/40 border border-emerald-500/30 rounded-xl p-3.5 text-xs leading-relaxed text-emerald-200';
+        insight.innerHTML = `Slope is <strong>negative (${slope.toFixed(2)})</strong>: curve falls to the right. Subtracting a negative adds to <span class="font-mono">w</span>, moving it <strong>right (downhill)</strong>.`;
+      }
+    }
+
+    // Coordinate helpers for Tab 1
+    function getTab1Transform(width, height) {
+      const fnObj = functions1[tab1.funcType];
+      const pad = { left: 48, right: 24, top: 28, bottom: 38 };
+      const xMin = -3.8, xMax = 3.8;
+      const yMin = fnObj.yMin, yMax = fnObj.yMax;
+      const plotW = width - pad.left - pad.right;
+      const plotH = height - pad.top - pad.bottom;
+
+      const toPxX = (x) => pad.left + ((x - xMin) / (xMax - xMin)) * plotW;
+      const toPxY = (y) => pad.top + plotH - ((y - yMin) / (yMax - yMin)) * plotH;
+      const fromPxX = (px) => xMin + ((px - pad.left) / plotW) * (xMax - xMin);
+
+      return { pad, xMin, xMax, yMin, yMax, plotW, plotH, toPxX, toPxY, fromPxX };
+    }
+
+    function drawTab1() {
+      const canvas = document.getElementById('canvas-tab1');
+      const { ctx, width, height } = setupCanvasDPI(canvas);
+      if (width === 0 || height === 0) return;
+
+      const fnObj = functions1[tab1.funcType];
+      const { pad, xMin, xMax, yMin, yMax, toPxX, toPxY } = getTab1Transform(width, height);
+
+      ctx.clearRect(0, 0, width, height);
+
+      // Grid lines
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1;
+      ctx.font = '11px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#64748b';
+
+      for (let gx = Math.ceil(xMin); gx <= Math.floor(xMax); gx++) {
+        const px = toPxX(gx);
+        ctx.beginPath();
+        ctx.moveTo(px, pad.top);
+        ctx.lineTo(px, height - pad.bottom);
+        ctx.stroke();
+        ctx.fillText(gx.toString(), px - 6, height - pad.bottom + 16);
+      }
+
+      const yStep = yMax - yMin > 10 ? 2 : 1;
+      for (let gy = Math.ceil(yMin); gy <= Math.floor(yMax); gy += yStep) {
+        const py = toPxY(gy);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, py);
+        ctx.lineTo(width - pad.right, py);
+        ctx.stroke();
+        ctx.fillText(gy.toString(), 14, py + 4);
+      }
+
+      // Main Axes (x=0 and y=0)
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 1.5;
+      if (xMin <= 0 && xMax >= 0) {
+        ctx.beginPath();
+        ctx.moveTo(toPxX(0), pad.top);
+        ctx.lineTo(toPxX(0), height - pad.bottom);
+        ctx.stroke();
+      }
+      if (yMin <= 0 && yMax >= 0) {
+        ctx.beginPath();
+        ctx.moveTo(pad.left, toPxY(0));
+        ctx.lineTo(width - pad.right, toPxY(0));
+        ctx.stroke();
+      }
+
+      // Axis labels
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '12px Inter, sans-serif';
+      ctx.fillText('Parameter w', width / 2 - 30, height - 6);
+
+      // Draw Function Curve L(w)
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(pad.left, pad.top, width - pad.left - pad.right, height - pad.top - pad.bottom);
+      ctx.clip();
+
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      let started = false;
+      for (let px = pad.left; px <= width - pad.right; px += 2) {
+        const wx = xMin + ((px - pad.left) / (width - pad.left - pad.right)) * (xMax - xMin);
+        const wy = fnObj.f(wx);
+        const py = toPxY(wy);
+        if (!started) {
+          ctx.moveTo(px, py);
+          started = true;
+        } else {
+          ctx.lineTo(px, py);
+        }
+      }
+      ctx.stroke();
+
+      const w = tab1.w;
+      const lw = fnObj.f(w);
+      const slope = fnObj.df(w);
+      const p1x = toPxX(w);
+      const p1y = toPxY(lw);
+
+      // Draw Secant Line & Rise/Run Triangle if h > 0.01
+      if (tab1.h > 0.01) {
+        const w2 = w + tab1.h;
+        const lw2 = fnObj.f(w2);
+        const p2x = toPxX(w2);
+        const p2y = toPxY(lw2);
+
+        // Rise / Run dashed triangle
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(p1x, p1y);
+        ctx.lineTo(p2x, p1y); // Run (h)
+        ctx.lineTo(p2x, p2y); // Rise
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Labels for h and Rise
+        ctx.fillStyle = '#d8b4fe';
+        ctx.font = '11px "JetBrains Mono", monospace';
+        ctx.fillText(`h=${tab1.h.toFixed(2)}`, (p1x + p2x) / 2 - 20, p1y + 14);
+
+        // Extended Secant Line
+        const secSlope = (lw2 - lw) / tab1.h;
+        const sxA = xMin;
+        const syA = lw + secSlope * (sxA - w);
+        const sxB = xMax;
+        const syB = lw + secSlope * (sxB - w);
+
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(toPxX(sxA), toPxY(syA));
+        ctx.lineTo(toPxX(sxB), toPxY(syB));
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Point 2 (w + h)
+        ctx.fillStyle = '#c084fc';
+        ctx.beginPath();
+        ctx.arc(p2x, p2y, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+
+      // Draw Exact Tangent Line at (w, L(w))
+      const span = 1.6;
+      const tx1 = w - span;
+      const ty1 = lw - slope * span;
+      const tx2 = w + span;
+      const ty2 = lw + slope * span;
+
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(toPxX(tx1), toPxY(ty1));
+      ctx.lineTo(toPxX(tx2), toPxY(ty2));
+      ctx.stroke();
+
+      // Downhill Gradient Descent Direction Arrow along x-axis / point
+      if (Math.abs(slope) > 0.05) {
+        const dir = slope > 0 ? -1 : 1;
+        const arrowLen = Math.min(75, Math.max(28, Math.abs(slope) * 14));
+        const endX = p1x + dir * arrowLen;
+
+        ctx.strokeStyle = '#34d399';
+        ctx.fillStyle = '#34d399';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(p1x, p1y);
+        ctx.lineTo(endX, p1y);
+        ctx.stroke();
+
+        // Arrowhead
+        ctx.beginPath();
+        ctx.moveTo(endX, p1y);
+        ctx.lineTo(endX - dir * 9, p1y - 5);
+        ctx.lineTo(endX - dir * 9, p1y + 5);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Dashed drop-line to x-axis
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(p1x, p1y);
+      ctx.lineTo(p1x, toPxY(0));
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Main Draggable Point (w, L(w))
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(p1x, p1y, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // Dragging interaction on Tab 1 Canvas
+    const canvas1 = document.getElementById('canvas-tab1');
+    function handleTab1Pointer(clientX) {
+      const rect = canvas1.getBoundingClientRect();
+      const px = clientX - rect.left;
+      const { fromPxX } = getTab1Transform(rect.width, rect.height);
+      const newW = Math.max(-3.5, Math.min(3.5, fromPxX(px)));
+      tab1.w = newW;
+      document.getElementById('slider-w1').value = newW.toFixed(2);
+      updateTab1UI();
+      drawTab1();
+    }
+
+    canvas1.addEventListener('pointerdown', (e) => {
+      tab1.isDragging = true;
+      canvas1.setPointerCapture(e.pointerId);
+      handleTab1Pointer(e.clientX);
+    });
+    canvas1.addEventListener('pointermove', (e) => {
+      if (!tab1.isDragging) return;
+      handleTab1Pointer(e.clientX);
+    });
+    canvas1.addEventListener('pointerup', () => {
+      tab1.isDragging = false;
+    });
+
+    // =========================================================================
+    // TAB 2 LOGIC: LINEAR REGRESSION & PARTIAL DERIVATIVES ON MSE
+    // =========================================================================
+    function randomizeDataset() {
+      stopAutoTrain();
+      const trueW = 1.1 + Math.random() * 1.1; // between 1.1 and 2.2
+      const trueB = 0.5 + Math.random() * 1.5; // between 0.5 and 2.0
+      const pts = [];
+      const n = 14;
+      for (let i = 0; i < n; i++) {
+        const x = 0.4 + (i / (n - 1)) * 4.2 + (Math.random() - 0.5) * 0.25;
+        const noise = (Math.random() - 0.5) * 1.3;
+        const y = trueW * x + trueB + noise;
+        pts.push({ x, y });
+      }
+      tab2.points = pts;
+      computeExactOLS();
+      tab2.contourCache = null;
+      resetTab2();
+    }
+
+    function computeExactOLS() {
+      const pts = tab2.points;
+      const n = pts.length;
+      let sumX = 0, sumY = 0;
+      for (const p of pts) {
+        sumX += p.x;
+        sumY += p.y;
+      }
+      const meanX = sumX / n;
+      const meanY = sumY / n;
+      let num = 0, den = 0;
+      for (const p of pts) {
+        num += (p.x - meanX) * (p.y - meanY);
+        den += (p.x - meanX) * (p.x - meanX);
+      }
+      tab2.optW = num / den;
+      tab2.optB = meanY - tab2.optW * meanX;
+      tab2.optMSE = computeMSEAndGradients(tab2.optW, tab2.optB).mse;
+      document.getElementById('optimal-mse-hint').textContent = `Global Min MSE: ${tab2.optMSE.toFixed(3)} (w*=${tab2.optW.toFixed(2)}, b*=${tab2.optB.toFixed(2)})`;
+    }
+
+    function computeMSEAndGradients(w, b) {
+      const pts = tab2.points;
+      const n = pts.length;
+      let sumSqErr = 0;
+      let sumDw = 0;
+      let sumDb = 0;
+
+      for (let i = 0; i < n; i++) {
+        const xi = pts[i].x;
+        const yi = pts[i].y;
+        const err = yi - (w * xi + b); // (y_i - b - w*x_i)
+        sumSqErr += err * err;
+        sumDw += -2 * xi * err;
+        sumDb += -2 * err;
+      }
+
+      return {
+        mse: sumSqErr / n,
+        dw: sumDw / n,
+        db: sumDb / n,
+      };
+    }
+
+    function resetTab2() {
+      stopAutoTrain();
+      tab2.w = -1.5;
+      tab2.b = 4.5;
+      tab2.steps = 0;
+      tab2.trail = [{ w: tab2.w, b: tab2.b }];
+      syncTab2Sliders();
+      updateTab2UI();
+      drawTab2();
+    }
+
+    function syncTab2Sliders() {
+      document.getElementById('slider-w2').value = tab2.w.toFixed(2);
+      document.getElementById('slider-b2').value = tab2.b.toFixed(2);
+      document.getElementById('slider-alpha').value = tab2.alpha.toFixed(2);
+    }
+
+    document.getElementById('slider-w2').addEventListener('input', (e) => {
+      stopAutoTrain();
+      tab2.w = parseFloat(e.target.value);
+      tab2.trail = [{ w: tab2.w, b: tab2.b }];
+      tab2.steps = 0;
+      updateTab2UI();
+      drawTab2();
+    });
+
+    document.getElementById('slider-b2').addEventListener('input', (e) => {
+      stopAutoTrain();
+      tab2.b = parseFloat(e.target.value);
+      tab2.trail = [{ w: tab2.w, b: tab2.b }];
+      tab2.steps = 0;
+      updateTab2UI();
+      drawTab2();
+    });
+
+    document.getElementById('slider-alpha').addEventListener('input', (e) => {
+      tab2.alpha = parseFloat(e.target.value);
+      document.getElementById('val-alpha').textContent = tab2.alpha.toFixed(2);
+    });
+
+    function takeMDStep() {
+      const { dw, db } = computeMSEAndGradients(tab2.w, tab2.b);
+      tab2.w = Math.max(tab2.wRange[0], Math.min(tab2.wRange[1], tab2.w - tab2.alpha * dw));
+      tab2.b = Math.max(tab2.bRange[0], Math.min(tab2.bRange[1], tab2.b - tab2.alpha * db));
+      tab2.steps += 1;
+      tab2.trail.push({ w: tab2.w, b: tab2.b });
+      if (tab2.trail.length > 80) tab2.trail.shift();
+
+      syncTab2Sliders();
+      updateTab2UI();
+      drawTab2();
+    }
+
+    function toggleAutoTrain() {
+      if (tab2.autoTrainId) {
+        stopAutoTrain();
+      } else {
+        const btn = document.getElementById('btn-autotrain');
+        btn.textContent = '⏸ Pause';
+        btn.className = 'py-2.5 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs sm:text-sm shadow-lg transition';
+        tab2.autoTrainId = setInterval(() => {
+          const { dw, db } = computeMSEAndGradients(tab2.w, tab2.b);
+          if (Math.hypot(dw, db) < 0.005) {
+            takeMDStep();
+            stopAutoTrain();
+            return;
+          }
+          takeMDStep();
+        }, 75);
+      }
+    }
+
+    function stopAutoTrain() {
+      if (tab2.autoTrainId) {
+        clearInterval(tab2.autoTrainId);
+        tab2.autoTrainId = null;
+      }
+      const btn = document.getElementById('btn-autotrain');
+      if (btn) {
+        btn.textContent = '▶ Auto Train';
+        btn.className = 'py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-[0.99] text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-sky-500/20 transition';
+      }
+    }
+
+    function updateTab2UI() {
+      const { mse, dw, db } = computeMSEAndGradients(tab2.w, tab2.b);
+
+      document.getElementById('val-w2').textContent = tab2.w.toFixed(2);
+      document.getElementById('val-b2').textContent = tab2.b.toFixed(2);
+      document.getElementById('val-alpha').textContent = tab2.alpha.toFixed(2);
+      document.getElementById('step-counter').textContent = `Step: ${tab2.steps}`;
+
+      document.getElementById('eq-w').textContent = tab2.w.toFixed(2);
+      document.getElementById('eq-b').textContent = tab2.b.toFixed(2);
+
+      document.getElementById('readout-mse').textContent = mse.toFixed(3);
+      document.getElementById('readout-dw').textContent = (dw >= 0 ? '+' : '') + dw.toFixed(3);
+      document.getElementById('readout-db').textContent = (db >= 0 ? '+' : '') + db.toFixed(3);
+
+      const hintDw = document.getElementById('hint-dw');
+      if (Math.abs(dw) < 0.03) {
+        hintDw.innerHTML = `Near zero! Weight <span class="font-mono text-amber-300">w</span> is at optimal slope.`;
+      } else if (dw > 0) {
+        hintDw.innerHTML = `Positive slope → <span class="text-emerald-400 font-semibold">decrease w</span> (-α·∂L/∂w) to lower MSE.`;
+      } else {
+        hintDw.innerHTML = `Negative slope → <span class="text-emerald-400 font-semibold">increase w</span> (-α·∂L/∂w) to lower MSE.`;
+      }
+
+      const hintDb = document.getElementById('hint-db');
+      if (Math.abs(db) < 0.03) {
+        hintDb.innerHTML = `Near zero! Bias <span class="font-mono text-purple-300">b</span> is at optimal intercept.`;
+      } else if (db > 0) {
+        hintDb.innerHTML = `Positive slope → <span class="text-emerald-400 font-semibold">decrease b</span> (-α·∂L/∂b) to lower MSE.`;
+      } else {
+        hintDb.innerHTML = `Negative slope → <span class="text-emerald-400 font-semibold">increase b</span> (-α·∂L/∂b) to lower MSE.`;
+      }
+    }
+
+    function drawTab2() {
+      drawRegressionCanvas();
+      drawContourCanvas();
+    }
+
+    // --- Plot A: Scatter & Fitted Line ---
+    function drawRegressionCanvas() {
+      const canvas = document.getElementById('canvas-regression');
+      const { ctx, width, height } = setupCanvasDPI(canvas);
+      if (width === 0 || height === 0) return;
+
+      const pad = { left: 40, right: 20, top: 24, bottom: 32 };
+      const xMin = 0, xMax = 5.2;
+      const yMin = -2, yMax = 12;
+      const plotW = width - pad.left - pad.right;
+      const plotH = height - pad.top - pad.bottom;
+
+      const toPxX = (x) => pad.left + ((x - xMin) / (xMax - xMin)) * plotW;
+      const toPxY = (y) => pad.top + plotH - ((y - yMin) / (yMax - yMin)) * plotH;
+
+      ctx.clearRect(0, 0, width, height);
+
+      // Grid
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1;
+      ctx.font = '10px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#64748b';
+
+      for (let gx = 0; gx <= 5; gx++) {
+        const px = toPxX(gx);
+        ctx.beginPath();
+        ctx.moveTo(px, pad.top);
+        ctx.lineTo(px, height - pad.bottom);
+        ctx.stroke();
+        ctx.fillText(gx.toString(), px - 3, height - pad.bottom + 14);
+      }
+
+      for (let gy = -2; gy <= 12; gy += 2) {
+        const py = toPxY(gy);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, py);
+        ctx.lineTo(width - pad.right, py);
+        ctx.stroke();
+        ctx.fillText(gy.toString(), 12, py + 3);
+      }
+
+      // Clip to plot area
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(pad.left, pad.top, plotW, plotH);
+      ctx.clip();
+
+      // Residual Error Bars (y_i vs y_hat_i)
+      for (const p of tab2.points) {
+        const yHat = tab2.w * p.x + tab2.b;
+        const px = toPxX(p.x);
+        const pyActual = toPxY(p.y);
+        const pyPred = toPxY(yHat);
+
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.75)';
+        ctx.lineWidth = 1.75;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(px, pyActual);
+        ctx.lineTo(px, pyPred);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Optimal OLS line (faint emerald reference)
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.28)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(toPxX(xMin), toPxY(tab2.optW * xMin + tab2.optB));
+      ctx.lineTo(toPxX(xMax), toPxY(tab2.optW * xMax + tab2.optB));
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Current Regression Line y = wx + b
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(toPxX(xMin), toPxY(tab2.w * xMin + tab2.b));
+      ctx.lineTo(toPxX(xMax), toPxY(tab2.w * xMax + tab2.b));
+      ctx.stroke();
+
+      // Data Scatter Points
+      for (const p of tab2.points) {
+        const px = toPxX(p.x);
+        const py = toPxY(p.y);
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.arc(px, py, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    // --- Plot B: 2D MSE Contour Bowl L(w, b) ---
+    function buildContourBitmap(plotW, plotH) {
+      const off = document.createElement('canvas');
+      off.width = Math.max(1, Math.floor(plotW));
+      off.height = Math.max(1, Math.floor(plotH));
+      const octx = off.getContext('2d');
+      const img = octx.createImageData(off.width, off.height);
+      const data = img.data;
+
+      const [wMin, wMax] = tab2.wRange;
+      const [bMin, bMax] = tab2.bRange;
+
+      for (let py = 0; py < off.height; py++) {
+        const b = bMax - (py / off.height) * (bMax - bMin);
+        for (let px = 0; px < off.width; px++) {
+          const w = wMin + (px / off.width) * (wMax - wMin);
+          const { mse } = computeMSEAndGradients(w, b);
+
+          // Log-compressed normalized loss for crisp contour rings
+          const diff = Math.max(0, mse - tab2.optMSE);
+          const norm = Math.min(1, Math.log1p(diff * 0.45) / Math.log1p(35));
+
+          // Smooth heatmap palette: Deep emerald/teal valley -> indigo -> rose/amber high error
+          let r, g, bl;
+          if (norm < 0.35) {
+            const t = norm / 0.35;
+            r = Math.round(10 + t * 20);
+            g = Math.round(65 + t * 45);
+            bl = Math.round(75 + t * 75);
+          } else if (norm < 0.7) {
+            const t = (norm - 0.35) / 0.35;
+            r = Math.round(30 + t * 95);
+            g = Math.round(110 - t * 55);
+            bl = Math.round(150 - t * 20);
+          } else {
+            const t = (norm - 0.7) / 0.3;
+            r = Math.round(125 + t * 105);
+            g = Math.round(55 + t * 35);
+            bl = Math.round(130 - t * 75);
+          }
+
+          // Crisp topographic contour lines
+          const contourPhase = (Math.log1p(diff * 0.6) * 4.2) % 1;
+          if (contourPhase < 0.08) {
+            r = Math.min(255, r + 42);
+            g = Math.min(255, g + 48);
+            bl = Math.min(255, bl + 55);
+          }
+
+          const idx = (py * off.width + px) * 4;
+          data[idx] = r;
+          data[idx + 1] = g;
+          data[idx + 2] = bl;
+          data[idx + 3] = 255;
+        }
+      }
+      octx.putImageData(img, 0, 0);
+      return off;
+    }
+
+    function getContourTransform(width, height) {
+      const pad = { left: 42, right: 16, top: 18, bottom: 34 };
+      const plotW = width - pad.left - pad.right;
+      const plotH = height - pad.top - pad.bottom;
+      const [wMin, wMax] = tab2.wRange;
+      const [bMin, bMax] = tab2.bRange;
+
+      const toPxX = (w) => pad.left + ((w - wMin) / (wMax - wMin)) * plotW;
+      const toPxY = (b) => pad.top + plotH - ((b - bMin) / (bMax - bMin)) * plotH;
+      const fromPxX = (px) => wMin + ((px - pad.left) / plotW) * (wMax - wMin);
+      const fromPxY = (py) => bMax - ((py - pad.top) / plotH) * (bMax - bMin);
+
+      return { pad, plotW, plotH, wMin, wMax, bMin, bMax, toPxX, toPxY, fromPxX, fromPxY };
+    }
+
+    function drawContourCanvas() {
+      const canvas = document.getElementById('canvas-contour');
+      const { ctx, width, height } = setupCanvasDPI(canvas);
+      if (width === 0 || height === 0) return;
+
+      const { pad, plotW, plotH, wMin, wMax, bMin, bMax, toPxX, toPxY } = getContourTransform(width, height);
+
+      ctx.clearRect(0, 0, width, height);
+
+      // Build or reuse cached contour heatmap
+      if (!tab2.contourCache) {
+        tab2.contourCache = buildContourBitmap(plotW, plotH);
+      }
+      ctx.drawImage(tab2.contourCache, pad.left, pad.top, plotW, plotH);
+
+      // Axis ticks & labels
+      ctx.font = '10px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#94a3b8';
+      for (let gw = Math.ceil(wMin); gw <= Math.floor(wMax); gw += 1) {
+        const px = toPxX(gw);
+        ctx.fillText(gw.toString(), px - 4, height - pad.bottom + 14);
+      }
+      for (let gb = Math.ceil(bMin); gb <= Math.floor(bMax); gb += 1) {
+        const py = toPxY(gb);
+        ctx.fillText(gb.toString(), 14, py + 3);
+      }
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '11px Inter, sans-serif';
+      ctx.fillText('Weight w', pad.left + plotW / 2 - 22, height - 6);
+      ctx.save();
+      ctx.translate(11, pad.top + plotH / 2 + 16);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText('Bias b', 0, 0);
+      ctx.restore();
+
+      // Clip inside contour region
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(pad.left, pad.top, plotW, plotH);
+      ctx.clip();
+
+      // Global Minimum Marker (w*, b*)
+      const optPxX = toPxX(tab2.optW);
+      const optPxY = toPxY(tab2.optB);
+      ctx.fillStyle = '#34d399';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText('★', optPxX - 7, optPxY + 6);
+
+      // Gradient Descent Trail
+      if (tab2.trail.length > 1) {
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        tab2.trail.forEach((pt, idx) => {
+          const tx = toPxX(pt.w);
+          const ty = toPxY(pt.b);
+          if (idx === 0) ctx.moveTo(tx, ty);
+          else ctx.lineTo(tx, ty);
+        });
+        ctx.stroke();
+
+        // Trail dots
+        for (let i = 0; i < tab2.trail.length - 1; i++) {
+          const tx = toPxX(tab2.trail[i].w);
+          const ty = toPxY(tab2.trail[i].b);
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.6)';
+          ctx.beginPath();
+          ctx.arc(tx, ty, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Current Position (w, b) & Partial Derivative Component Vectors
+      const curX = toPxX(tab2.w);
+      const curY = toPxY(tab2.b);
+      const { dw, db } = computeMSEAndGradients(tab2.w, tab2.b);
+
+      // Negative gradient vector (-dw, -db) scaled visually
+      const gradMag = Math.hypot(dw, db);
+      if (gradMag > 0.02) {
+        const scale = Math.min(52, Math.max(18, gradMag * 4.5)) / gradMag;
+        const dxPx = -dw * scale;
+        const dyPx = db * scale; // canvas Y is inverted relative to b-axis
+
+        // Component dashed lines showing -∂L/∂w (horizontal) and -∂L/∂b (vertical)
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(curX, curY);
+        ctx.lineTo(curX + dxPx, curY);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.65)';
+        ctx.beginPath();
+        ctx.moveTo(curX + dxPx, curY);
+        ctx.lineTo(curX + dxPx, curY + dyPx);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Combined Negative Gradient Arrow (-∇L)
+        const endX = curX + dxPx;
+        const endY = curY + dyPx;
+        ctx.strokeStyle = '#34d399';
+        ctx.fillStyle = '#34d399';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(curX, curY);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+
+        const angle = Math.atan2(endY - curY, endX - curX);
+        ctx.beginPath();
+        ctx.moveTo(endX, endY);
+        ctx.lineTo(endX - 8 * Math.cos(angle - Math.PI / 6), endY - 8 * Math.sin(angle - Math.PI / 6));
+        ctx.lineTo(endX - 8 * Math.cos(angle + Math.PI / 6), endY - 8 * Math.sin(angle + Math.PI / 6));
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Current (w, b) Glowing Marker
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(curX, curY, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // Click & drag on Contour Canvas to place (w, b)
+    const canvasContour = document.getElementById('canvas-contour');
+    function handleContourPointer(clientX, clientY) {
+      const rect = canvasContour.getBoundingClientRect();
+      const px = clientX - rect.left;
+      const py = clientY - rect.top;
+      const { fromPxX, fromPxY } = getContourTransform(rect.width, rect.height);
+
+      tab2.w = Math.max(tab2.wRange[0], Math.min(tab2.wRange[1], fromPxX(px)));
+      tab2.b = Math.max(tab2.bRange[0], Math.min(tab2.bRange[1], fromPxY(py)));
+      tab2.trail = [{ w: tab2.w, b: tab2.b }];
+      tab2.steps = 0;
+
+      syncTab2Sliders();
+      updateTab2UI();
+      drawTab2();
+    }
+
+    canvasContour.addEventListener('pointerdown', (e) => {
+      stopAutoTrain();
+      tab2.isDraggingContour = true;
+      canvasContour.setPointerCapture(e.pointerId);
+      handleContourPointer(e.clientX, e.clientY);
+    });
+    canvasContour.addEventListener('pointermove', (e) => {
+      if (!tab2.isDraggingContour) return;
+      handleContourPointer(e.clientX, e.clientY);
+    });
+    canvasContour.addEventListener('pointerup', () => {
+      tab2.isDraggingContour = false;
+    });
+
+    // =========================================================================
+    // INITIALIZATION
+    // =========================================================================
+    window.addEventListener('load', () => {
+      // Seed initial deterministic-looking clean dataset for Tab 2
+      tab2.points = [
+        { x: 0.5, y: 1.8 },
+        { x: 0.9, y: 2.1 },
+        { x: 1.2, y: 2.9 },
+        { x: 1.6, y: 3.1 },
+        { x: 2.0, y: 3.9 },
+        { x: 2.3, y: 4.0 },
+        { x: 2.7, y: 4.9 },
+        { x: 3.1, y: 5.2 },
+        { x: 3.5, y: 6.1 },
+        { x: 3.9, y: 6.3 },
+        { x: 4.3, y: 7.2 },
+        { x: 4.7, y: 7.6 },
+      ];
+      computeExactOLS();
+      tab2.trail = [{ w: tab2.w, b: tab2.b }];
+
+      updateTab1UI();
+      updateTab2UI();
+      drawTab1();
+    });
+  </script>
+</body>
+</html>

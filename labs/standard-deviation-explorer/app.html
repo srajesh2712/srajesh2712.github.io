@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Standard Deviation (σ) Explorer</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom styles for smooth canvas rendering and custom scrollbars */
+        body {
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+        canvas {
+            touch-action: none; /* Prevent scrolling while dragging points on touch devices */
+            user-select: none;
+        }
+        /* Custom subtle scrollbar for the math breakdown table */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+    <!-- Top Navigation / Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-bold text-lg shadow-sm">
+                    σ
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-slate-900 leading-tight">Standard Deviation Explorer</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">Drag, click, or use presets to see how spread affects σ</p>
+                </div>
+            </div>
+
+            <!-- Population vs Sample Toggle -->
+            <div class="flex items-center gap-2 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                <button id="btn-pop" onclick="setMode('population')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-white text-indigo-600 shadow-sm">
+                    Population (N)
+                </button>
+                <button id="btn-sample" onclick="setMode('sample')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-600 hover:text-slate-900">
+                    Sample (N - 1)
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- Top Metrics Dashboard -->
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Count (N) -->
+            <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Sample Size (N)</span>
+                    <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                    <span id="metric-n" class="text-2xl sm:text-3xl font-bold font-mono text-slate-800">0</span>
+                    <span class="text-xs text-slate-500">points</span>
+                </div>
+            </div>
+
+            <!-- Mean (μ) -->
+            <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-rose-500">Mean (<span id="label-mean-sym">μ</span>)</span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                    <span id="metric-mean" class="text-2xl sm:text-3xl font-bold font-mono text-slate-900">0.00</span>
+                    <span class="text-xs text-slate-500">center</span>
+                </div>
+            </div>
+
+            <!-- Variance (σ²) -->
+            <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-amber-600">Variance (<span id="label-var-sym">σ²</span>)</span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                    <span id="metric-var" class="text-2xl sm:text-3xl font-bold font-mono text-slate-900">0.00</span>
+                    <span class="text-xs text-slate-500">avg sq. dist</span>
+                </div>
+            </div>
+
+            <!-- Standard Deviation (σ) -->
+            <div class="bg-indigo-600 rounded-2xl p-4 sm:p-5 border border-indigo-700 shadow-md flex flex-col justify-between text-white">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-indigo-200">Std Deviation (<span id="label-sd-sym">σ</span>)</span>
+                    <span class="px-2 py-0.5 text-[10px] font-bold uppercase bg-indigo-500/80 rounded-full text-indigo-100">Spread</span>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                    <span id="metric-sd" class="text-2xl sm:text-3xl font-bold font-mono text-white">0.00</span>
+                    <span class="text-xs text-indigo-200">units</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Interactive Visualization Card -->
+        <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+            <!-- Toolbar: Presets & Visual Overlays -->
+            <div class="p-4 bg-slate-50/70 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                
+                <!-- Preset Scenarios -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider mr-1">Presets:</span>
+                    <button onclick="applyPreset('clustered')" class="px-3 py-1.5 text-xs font-medium rounded-xl bg-white border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 text-slate-700 transition shadow-xs">
+                        Tightly Clustered
+                    </button>
+                    <button onclick="applyPreset('wide')" class="px-3 py-1.5 text-xs font-medium rounded-xl bg-white border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 text-slate-700 transition shadow-xs">
+                        Wide Spread
+                    </button>
+                    <button onclick="applyPreset('bimodal')" class="px-3 py-1.5 text-xs font-medium rounded-xl bg-white border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 text-slate-700 transition shadow-xs">
+                        Bimodal / Polarized
+                    </button>
+                    <button onclick="applyPreset('outlier')" class="px-3 py-1.5 text-xs font-medium rounded-xl bg-white border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 text-slate-700 transition shadow-xs">
+                        With an Outlier
+                    </button>
+                    <button onclick="clearPoints()" class="px-3 py-1.5 text-xs font-medium rounded-xl bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 transition">
+                        Clear All
+                    </button>
+                </div>
+
+                <!-- Overlay Toggles -->
+                <div class="flex flex-wrap items-center gap-4 text-xs font-medium text-slate-700">
+                    <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                        <input type="checkbox" id="toggle-bands" checked onchange="draw()" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300">
+                        <span>±1σ & ±2σ Bands</span>
+                    </label>
+                    <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                        <input type="checkbox" id="toggle-deviations" checked onchange="draw()" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300">
+                        <span>Deviation Lines</span>
+                    </label>
+                    <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                        <input type="checkbox" id="toggle-squares" onchange="draw()" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300">
+                        <span>Squared Areas</span>
+                    </label>
+                    <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                        <input type="checkbox" id="toggle-bell" checked onchange="draw()" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300">
+                        <span>Normal Curve</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Interactive Canvas Container -->
+            <div class="relative w-full h-[340px] sm:h-[400px] bg-white" id="canvas-container">
+                <canvas id="sd-canvas" class="w-full h-full block cursor-crosshair"></canvas>
+                
+                <!-- Floating Legend / Instructions -->
+                <div class="absolute top-3 left-4 pointer-events-none flex flex-wrap gap-3 text-[11px] font-medium bg-white/90 backdrop-blur-xs px-3 py-1.5 rounded-xl border border-slate-200/80 shadow-xs">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-3 h-0.5 bg-rose-500 inline-block border-t-2 border-dashed border-rose-500"></span>
+                        <span class="text-slate-700">Mean (μ)</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-xs bg-indigo-500/20 border border-indigo-400/40 inline-block"></span>
+                        <span class="text-slate-700">±1σ (~68%)</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-xs bg-indigo-500/10 border border-indigo-300/30 inline-block"></span>
+                        <span class="text-slate-700">±2σ (~95%)</span>
+                    </div>
+                </div>
+
+                <!-- Helper Hint -->
+                <div class="absolute bottom-3 right-4 pointer-events-none text-[11px] text-slate-400 bg-white/90 px-2.5 py-1 rounded-lg border border-slate-100">
+                    Click axis to add • Drag point to move • Double-click or Right-click point to delete
+                </div>
+            </div>
+        </section>
+
+        <!-- Bottom Section: Step-by-Step Math Breakdown & Quick Point Adder -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            <!-- Left Column: Formula & Concept Card -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-4 flex flex-col justify-between">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">How It's Calculated</h2>
+                    <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+                        Standard deviation measures the typical distance of data points from the mean.
+                    </p>
+
+                    <!-- Dynamic Formula Box -->
+                    <div class="mt-4 p-4 bg-slate-50 rounded-xl border border-slate-200/80 font-mono text-xs space-y-3">
+                        <div>
+                            <div class="text-slate-400 text-[10px] uppercase font-sans font-semibold">1. Mean (Center)</div>
+                            <div id="formula-mean" class="text-slate-800 font-semibold mt-0.5">μ = (Σ xᵢ) / N = 0.00</div>
+                        </div>
+                        <div class="border-t border-slate-200/80 pt-2">
+                            <div class="text-slate-400 text-[10px] uppercase font-sans font-semibold">2. Variance (Avg Squared Error)</div>
+                            <div id="formula-var" class="text-slate-800 font-semibold mt-0.5">σ² = Σ(xᵢ - μ)² / N = 0.00</div>
+                        </div>
+                        <div class="border-t border-slate-200/80 pt-2">
+                            <div class="text-slate-400 text-[10px] uppercase font-sans font-semibold">3. Standard Deviation</div>
+                            <div id="formula-sd" class="text-indigo-600 font-bold mt-0.5">σ = √σ² = 0.00</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Manual Number Input -->
+                <div class="pt-3 border-t border-slate-100">
+                    <label for="manual-input" class="block text-xs font-semibold text-slate-700 mb-1.5">Add Exact Value (0 to 100):</label>
+                    <form onsubmit="handleManualAdd(event)" class="flex gap-2">
+                        <input type="number" id="manual-input" step="0.1" min="0" max="100" placeholder="e.g. 65.5" required
+                            class="flex-1 px-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 font-mono">
+                        <button type="submit" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition shadow-xs">
+                            Add Point
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Right Column (2 cols wide): Live Step-by-Step Calculation Table -->
+            <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-sm flex flex-col overflow-hidden">
+                <div class="p-4 sm:px-5 border-b border-slate-200 flex items-center justify-between">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900">Step-by-Step Breakdown Table</h2>
+                        <p class="text-xs text-slate-500">Every point's contribution to the total variance</p>
+                    </div>
+                    <span id="table-sum-badge" class="text-xs font-mono font-semibold bg-amber-50 text-amber-700 border border-amber-200/80 px-2.5 py-1 rounded-lg">
+                        Sum of Squares = 0.00
+                    </span>
+                </div>
+
+                <div class="overflow-x-auto max-h-[300px] overflow-y-auto flex-1">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="bg-slate-50 sticky top-0 z-10 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                            <tr>
+                                <th class="py-2.5 px-4">#</th>
+                                <th class="py-2.5 px-4">Value (xᵢ)</th>
+                                <th class="py-2.5 px-4">Deviation (xᵢ - μ)</th>
+                                <th class="py-2.5 px-4">Squared Dev (xᵢ - μ)²</th>
+                                <th class="py-2.5 px-4 text-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="calc-table-body" class="divide-y divide-slate-100 font-mono text-xs">
+                            <!-- Rows dynamically populated via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </section>
+    </main>
+
+    <!-- Application Logic -->
+    <script>
+        /**
+         * State Management
+         */
+        let points = []; // Array of objects: { id: number, value: number }
+        let nextId = 1;
+        let calcMode = 'population'; // 'population' (N) or 'sample' (N - 1)
+        
+        // Axis scale configuration (0 to 100)
+        const MIN_VAL = 0;
+        const MAX_VAL = 100;
+
+        // Interaction state
+        let draggingPointId = null;
+        let hoveredPointId = null;
+
+        // Canvas & Context
+        const canvas = document.getElementById('sd-canvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('canvas-container');
+
+        // Layout metrics (updated on resize)
+        let width = 0;
+        let height = 0;
+        let dpr = window.devicePixelRatio || 1;
+        const PADDING_LEFT = 45;
+        const PADDING_RIGHT = 45;
+        let axisY = 0;
+
+        /**
+         * Initialize & Resize Handling
+         */
+        function resizeCanvas() {
+            const rect = container.getBoundingClientRect();
+            width = rect.width;
+            height = rect.height;
+            dpr = window.devicePixelRatio || 1;
+
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.scale(dpr, dpr);
+
+            // Position the number line near the lower-middle to leave room for bell curve & stacked dots
+            axisY = height * 0.72;
+            draw();
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        /**
+         * Coordinate Conversions (Data Space <-> Canvas Pixel Space)
+         */
+        function valToX(val) {
+            const usableWidth = width - PADDING_LEFT - PADDING_RIGHT;
+            return PADDING_LEFT + ((val - MIN_VAL) / (MAX_VAL - MIN_VAL)) * usableWidth;
+        }
+
+        function xToVal(x) {
+            const usableWidth = width - PADDING_LEFT - PADDING_RIGHT;
+            let val = MIN_VAL + ((x - PADDING_LEFT) / usableWidth) * (MAX_VAL - MIN_VAL);
+            // Clamp between 0 and 100 and round to 1 decimal place
+            val = Math.max(MIN_VAL, Math.min(MAX_VAL, val));
+            return Math.round(val * 10) / 10;
+        }
+
+        /**
+         * Statistical Calculations
+         */
+        function computeStats() {
+            const n = points.length;
+            if (n === 0) {
+                return { n: 0, mean: 0, variance: 0, sd: 0, sumSq: 0 };
+            }
+
+            const sum = points.reduce((acc, p) => acc + p.value, 0);
+            const mean = sum / n;
+
+            const sumSq = points.reduce((acc, p) => acc + Math.pow(p.value - mean, 2), 0);
+            
+            // Handle sample vs population denominator
+            const denom = calcMode === 'sample' ? (n > 1 ? n - 1 : 0) : n;
+            const variance = denom > 0 ? sumSq / denom : 0;
+            const sd = Math.sqrt(variance);
+
+            return { n, mean, variance, sd, sumSq };
+        }
+
+        /**
+         * Dot Stacking Algorithm
+         * Prevents overlapping points on the number line by stacking nearby values vertically.
+         */
+        function getPointScreenPositions() {
+            // Sort a copy by value to compute clean vertical stacking
+            const sorted = [...points].sort((a, b) => a.value - b.value);
+            const placed = [];
+            const DOT_RADIUS = 9;
+            const MIN_DIST_X = DOT_RADIUS * 2.1;
+            const STACK_STEP_Y = DOT_RADIUS * 2.2;
+
+            sorted.forEach(pt => {
+                const x = valToX(pt.value);
+                let stackLevel = 0;
+
+                // Check collision with already placed dots
+                while (true) {
+                    const y = axisY - 14 - (stackLevel * STACK_STEP_Y);
+                    const collision = placed.some(other => {
+                        return Math.abs(other.x - x) < MIN_DIST_X && Math.abs(other.y - y) < STACK_STEP_Y * 0.8;
+                    });
+                    if (!collision) {
+                        placed.push({ ...pt, x, y, radius: DOT_RADIUS });
+                        break;
+                    }
+                    stackLevel++;
+                }
+            });
+
+            return placed;
+        }
+
+        /**
+         * Main Render Loop
+         */
+        function draw() {
+            if (!width || !height) return;
+            ctx.clearRect(0, 0, width, height);
+
+            const stats = computeStats();
+            const showBands = document.getElementById('toggle-bands').checked;
+            const showDeviations = document.getElementById('toggle-deviations').checked;
+            const showSquares = document.getElementById('toggle-squares').checked;
+            const showBell = document.getElementById('toggle-bell').checked;
+
+            const placedPoints = getPointScreenPositions();
+
+            // 1. Draw ±1σ and ±2σ Shaded Bands
+            if (showBands && stats.n > 0 && stats.sd > 0) {
+                const meanX = valToX(stats.mean);
+                const sd1Left = Math.max(PADDING_LEFT, valToX(stats.mean - stats.sd));
+                const sd1Right = Math.min(width - PADDING_RIGHT, valToX(stats.mean + stats.sd));
+                const sd2Left = Math.max(PADDING_LEFT, valToX(stats.mean - 2 * stats.sd));
+                const sd2Right = Math.min(width - PADDING_RIGHT, valToX(stats.mean + 2 * stats.sd));
+
+                const bandTop = 44;
+                const bandHeight = axisY - bandTop;
+
+                // ±2σ Band (Lighter Indigo)
+                ctx.fillStyle = 'rgba(99, 102, 241, 0.08)';
+                ctx.fillRect(sd2Left, bandTop, sd2Right - sd2Left, bandHeight);
+
+                // ±1σ Band (Medium Indigo)
+                ctx.fillStyle = 'rgba(99, 102, 241, 0.14)';
+                ctx.fillRect(sd1Left, bandTop, sd1Right - sd1Left, bandHeight);
+
+                // Subtle vertical boundary lines for ±1σ
+                ctx.strokeStyle = 'rgba(99, 102, 241, 0.35)';
+                ctx.lineWidth = 1;
+                ctx.setLineDash([4, 4]);
+                [sd1Left, sd1Right].forEach(bx => {
+                    if (bx > PADDING_LEFT && bx < width - PADDING_RIGHT) {
+                        ctx.beginPath();
+                        ctx.moveTo(bx, bandTop);
+                        ctx.lineTo(bx, axisY);
+                        ctx.stroke();
+                    }
+                });
+                ctx.setLineDash([]);
+
+                // Labels for -1σ and +1σ below axis
+                ctx.fillStyle = '#4f46e5';
+                ctx.font = '600 11px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                if (sd1Left > PADDING_LEFT + 15) ctx.fillText('-1σ', sd1Left, axisY + 36);
+                if (sd1Right < width - PADDING_RIGHT - 15) ctx.fillText('+1σ', sd1Right, axisY + 36);
+                if (sd2Left > PADDING_LEFT + 15) ctx.fillText('-2σ', sd2Left, axisY + 36);
+                if (sd2Right < width - PADDING_RIGHT - 15) ctx.fillText('+2σ', sd2Right, axisY + 36);
+            }
+
+            // 2. Draw Fitted Normal Distribution Curve (Bell Curve)
+            if (showBell && stats.n > 1 && stats.sd > 0.2) {
+                ctx.save();
+                ctx.beginPath();
+                const maxPeakHeight = axisY - 65; // Scale peak nicely to fit canvas
+                const steps = 160;
+                for (let i = 0; i <= steps; i++) {
+                    const val = MIN_VAL + (i / steps) * (MAX_VAL - MIN_VAL);
+                    const px = valToX(val);
+                    const z = (val - stats.mean) / stats.sd;
+                    // Normalized Gaussian shape (peak = 1 at z = 0)
+                    const density = Math.exp(-0.5 * z * z);
+                    const py = axisY - density * maxPeakHeight;
+                    if (i === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.strokeStyle = 'rgba(79, 70, 229, 0.65)';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // 3. Draw Squared Deviation Areas (Visualizing (x_i - μ)²)
+            if (showSquares && stats.n > 0) {
+                const meanX = valToX(stats.mean);
+                placedPoints.forEach(pt => {
+                    const dx = pt.x - meanX;
+                    const side = Math.abs(dx);
+                    if (side > 2) {
+                        const rectX = Math.min(pt.x, meanX);
+                        // Draw square extending downward from the number line
+                        const maxSide = Math.min(side, height - axisY - 8);
+                        ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
+                        ctx.strokeStyle = 'rgba(245, 158, 11, 0.45)';
+                        ctx.lineWidth = 1;
+                        ctx.fillRect(rectX, axisY, side, maxSide);
+                        ctx.strokeRect(rectX, axisY, side, maxSide);
+                    }
+                });
+            }
+
+            // 4. Draw Main Horizontal Number Line & Ticks
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(PADDING_LEFT, axisY);
+            ctx.lineTo(width - PADDING_RIGHT, axisY);
+            ctx.stroke();
+
+            // Ticks every 5 units, major labels every 10 units
+            ctx.textAlign = 'center';
+            for (let v = MIN_VAL; v <= MAX_VAL; v += 5) {
+                const tx = valToX(v);
+                const isMajor = v % 10 === 0;
+                ctx.strokeStyle = isMajor ? '#64748b' : '#cbd5e1';
+                ctx.lineWidth = isMajor ? 1.5 : 1;
+                ctx.beginPath();
+                ctx.moveTo(tx, axisY);
+                ctx.lineTo(tx, axisY + (isMajor ? 8 : 5));
+                ctx.stroke();
+
+                if (isMajor) {
+                    ctx.fillStyle = '#475569';
+                    ctx.font = '500 11px JetBrains Mono, monospace';
+                    ctx.fillText(v.toString(), tx, axisY + 21);
+                }
+            }
+
+            // 5. Draw Deviation Lines (Horizontal distance from each dot to the Mean line)
+            if (showDeviations && stats.n > 0) {
+                const meanX = valToX(stats.mean);
+                placedPoints.forEach(pt => {
+                    if (Math.abs(pt.x - meanX) > 2) {
+                        ctx.strokeStyle = 'rgba(244, 63, 94, 0.55)';
+                        ctx.lineWidth = 1.5;
+                        ctx.setLineDash([3, 3]);
+                        ctx.beginPath();
+                        ctx.moveTo(pt.x, pt.y);
+                        ctx.lineTo(meanX, pt.y);
+                        ctx.stroke();
+                        ctx.setLineDash([]);
+                    }
+                });
+            }
+
+            // 6. Draw Mean Vertical Line (μ)
+            if (stats.n > 0) {
+                const meanX = valToX(stats.mean);
+                ctx.strokeStyle = '#f43f5e'; // Rose-500
+                ctx.lineWidth = 2.5;
+                ctx.setLineDash([6, 4]);
+                ctx.beginPath();
+                ctx.moveTo(meanX, 38);
+                ctx.lineTo(meanX, axisY + 8);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // Mean Pill Badge at Top of Line
+                const labelSym = calcMode === 'sample' ? 'x̄' : 'μ';
+                const labelText = `${labelSym} = ${stats.mean.toFixed(1)}`;
+                ctx.font = '600 11px JetBrains Mono, monospace';
+                const textW = ctx.measureText(labelText).width;
+                const badgeW = textW + 14;
+                const badgeH = 22;
+
+                ctx.fillStyle = '#f43f5e';
+                ctx.beginPath();
+                ctx.roundRect(meanX - badgeW / 2, 16, badgeW, badgeH, 6);
+                ctx.fill();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.textAlign = 'center';
+                ctx.fillText(labelText, meanX, 30);
+            }
+
+            // 7. Draw Interactive Data Points (Dots)
+            placedPoints.forEach(pt => {
+                const isDragging = pt.id === draggingPointId;
+                const isHovered = pt.id === hoveredPointId;
+                const r = isDragging ? pt.radius + 2.5 : (isHovered ? pt.radius + 1.5 : pt.radius);
+
+                // Outer glow when hovered or dragged
+                if (isDragging || isHovered) {
+                    ctx.beginPath();
+                    ctx.arc(pt.x, pt.y, r + 5, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(79, 70, 229, 0.2)';
+                    ctx.fill();
+                }
+
+                // Main dot circle
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+                ctx.fillStyle = isDragging ? '#4338ca' : '#4f46e5';
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+
+                // Value tooltip above dot when hovering/dragging
+                if (isDragging || isHovered) {
+                    const valStr = pt.value.toFixed(1);
+                    ctx.font = '600 11px JetBrains Mono, monospace';
+                    const tw = ctx.measureText(valStr).width + 10;
+                    ctx.fillStyle = '#1e293b';
+                    ctx.beginPath();
+                    ctx.roundRect(pt.x - tw / 2, pt.y - r - 24, tw, 18, 4);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#ffffff';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(valStr, pt.x, pt.y - r - 11);
+                }
+            });
+
+            // Empty State Prompt
+            if (stats.n === 0) {
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = '500 14px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('Click anywhere along the number line below to add data points', width / 2, axisY - 50);
+            }
+        }
+
+        /**
+         * Update HTML Dashboard & Breakdown Table
+         */
+        function updateUI() {
+            const stats = computeStats();
+            const isSample = calcMode === 'sample';
+
+            // Update Symbols for Population vs Sample
+            document.getElementById('label-mean-sym').textContent = isSample ? 'x̄' : 'μ';
+            document.getElementById('label-var-sym').textContent = isSample ? 's²' : 'σ²';
+            document.getElementById('label-sd-sym').textContent = isSample ? 's' : 'σ';
+
+            // Update Metric Cards
+            document.getElementById('metric-n').textContent = stats.n;
+            document.getElementById('metric-mean').textContent = stats.mean.toFixed(2);
+            document.getElementById('metric-var').textContent = stats.variance.toFixed(2);
+            document.getElementById('metric-sd').textContent = stats.sd.toFixed(2);
+
+            // Update Formulas Box
+            const denomText = isSample ? '(N - 1)' : 'N';
+            const meanSym = isSample ? 'x̄' : 'μ';
+            const varSym = isSample ? 's²' : 'σ²';
+            const sdSym = isSample ? 's' : 'σ';
+
+            document.getElementById('formula-mean').textContent = `${meanSym} = (Σ xᵢ) / N = ${stats.mean.toFixed(2)}`;
+            document.getElementById('formula-var').textContent = `${varSym} = ${stats.sumSq.toFixed(1)} / ${isSample ? Math.max(0, stats.n - 1) : stats.n} = ${stats.variance.toFixed(2)}`;
+            document.getElementById('formula-sd').textContent = `${sdSym} = √${stats.variance.toFixed(2)} = ${stats.sd.toFixed(2)}`;
+
+            document.getElementById('table-sum-badge').textContent = `Sum of Squares = ${stats.sumSq.toFixed(2)}`;
+
+            // Update Step-by-Step Table
+            const tbody = document.getElementById('calc-table-body');
+            if (points.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="py-8 text-center text-slate-400 font-sans text-xs">
+                            No data points yet. Click on the number line or choose a preset above.
+                        </td>
+                    </tr>
+                `;
+            } else {
+                // Sort points ascending for clean reading in table
+                const sorted = [...points].sort((a, b) => a.value - b.value);
+                tbody.innerHTML = sorted.map((pt, idx) => {
+                    const diff = pt.value - stats.mean;
+                    const sqDiff = diff * diff;
+                    const diffSign = diff >= 0 ? '+' : '';
+                    return `
+                        <tr class="hover:bg-slate-50/80 transition-colors">
+                            <td class="py-2 px-4 text-slate-400">${idx + 1}</td>
+                            <td class="py-2 px-4 font-semibold text-slate-800">${pt.value.toFixed(1)}</td>
+                            <td class="py-2 px-4 ${diff >= 0 ? 'text-indigo-600' : 'text-rose-600'}">${diffSign}${diff.toFixed(2)}</td>
+                            <td class="py-2 px-4 text-amber-700 font-medium">${sqDiff.toFixed(2)}</td>
+                            <td class="py-2 px-4 text-right">
+                                <button onclick="removePoint(${pt.id})" title="Delete point"
+                                    class="text-slate-400 hover:text-rose-600 p-1 rounded-lg hover:bg-rose-50 transition">
+                                    ✕
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+
+            draw();
+        }
+
+        /**
+         * User Interactions: Mouse & Touch Events on Canvas
+         */
+        function getEventCoords(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+
+        function findPointAt(x, y) {
+            const placed = getPointScreenPositions();
+            // Iterate in reverse so topmost dots are grabbed first
+            for (let i = placed.length - 1; i >= 0; i--) {
+                const pt = placed[i];
+                const dist = Math.hypot(pt.x - x, pt.y - y);
+                if (dist <= pt.radius + 7) {
+                    return pt;
+                }
+            }
+            return null;
+        }
+
+        canvas.addEventListener('mousedown', (e) => {
+            if (e.button !== 0) return; // Only left click
+            const { x, y } = getEventCoords(e);
+            const hit = findPointAt(x, y);
+
+            if (hit) {
+                draggingPointId = hit.id;
+                canvas.style.cursor = 'grabbing';
+                draw();
+            } else if (x >= PADDING_LEFT - 10 && x <= width - PADDING_RIGHT + 10) {
+                // Add a new point where user clicked
+                const newVal = xToVal(x);
+                const newPt = { id: nextId++, value: newVal };
+                points.push(newPt);
+                draggingPointId = newPt.id; // Allow immediate drag after creation
+                canvas.style.cursor = 'grabbing';
+                updateUI();
+            }
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            const { x, y } = getEventCoords(e);
+
+            if (draggingPointId !== null) {
+                const pt = points.find(p => p.id === draggingPointId);
+                if (pt) {
+                    pt.value = xToVal(x);
+                    updateUI();
+                }
+                return;
+            }
+
+            const hit = findPointAt(x, y);
+            const newHoverId = hit ? hit.id : null;
+            if (newHoverId !== hoveredPointId) {
+                hoveredPointId = newHoverId;
+                canvas.style.cursor = hoveredPointId ? 'grab' : 'crosshair';
+                draw();
+            }
+        });
+
+        window.addEventListener('mouseup', () => {
+            if (draggingPointId !== null) {
+                draggingPointId = null;
+                canvas.style.cursor = hoveredPointId ? 'grab' : 'crosshair';
+                draw();
+            }
+        });
+
+        // Double-click or Right-click to remove a point
+        canvas.addEventListener('dblclick', (e) => {
+            const { x, y } = getEventCoords(e);
+            const hit = findPointAt(x, y);
+            if (hit) {
+                removePoint(hit.id);
+            }
+        });
+
+        canvas.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            const { x, y } = getEventCoords(e);
+            const hit = findPointAt(x, y);
+            if (hit) {
+                removePoint(hit.id);
+            }
+        });
+
+        // Touch Support for Mobile/Tablets
+        canvas.addEventListener('touchstart', (e) => {
+            const { x, y } = getEventCoords(e);
+            const hit = findPointAt(x, y);
+            if (hit) {
+                draggingPointId = hit.id;
+                draw();
+            } else if (x >= PADDING_LEFT - 10 && x <= width - PADDING_RIGHT + 10) {
+                const newVal = xToVal(x);
+                const newPt = { id: nextId++, value: newVal };
+                points.push(newPt);
+                draggingPointId = newPt.id;
+                updateUI();
+            }
+        }, { passive: true });
+
+        canvas.addEventListener('touchmove', (e) => {
+            if (draggingPointId !== null) {
+                const { x } = getEventCoords(e);
+                const pt = points.find(p => p.id === draggingPointId);
+                if (pt) {
+                    pt.value = xToVal(x);
+                    updateUI();
+                }
+            }
+        }, { passive: true });
+
+        canvas.addEventListener('touchend', () => {
+            draggingPointId = null;
+            draw();
+        });
+
+        /**
+         * Controls & Actions
+         */
+        function removePoint(id) {
+            points = points.filter(p => p.id !== id);
+            if (hoveredPointId === id) hoveredPointId = null;
+            updateUI();
+        }
+
+        function clearPoints() {
+            points = [];
+            updateUI();
+        }
+
+        function setMode(mode) {
+            calcMode = mode;
+            const btnPop = document.getElementById('btn-pop');
+            const btnSample = document.getElementById('btn-sample');
+
+            if (mode === 'population') {
+                btnPop.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-white text-indigo-600 shadow-sm';
+                btnSample.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-600 hover:text-slate-900';
+            } else {
+                btnSample.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-white text-indigo-600 shadow-sm';
+                btnPop.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-600 hover:text-slate-900';
+            }
+            updateUI();
+        }
+
+        function handleManualAdd(e) {
+            e.preventDefault();
+            const input = document.getElementById('manual-input');
+            const val = parseFloat(input.value);
+            if (!isNaN(val) && val >= MIN_VAL && val <= MAX_VAL) {
+                points.push({ id: nextId++, value: Math.round(val * 10) / 10 });
+                input.value = '';
+                updateUI();
+            }
+        }
+
+        function applyPreset(type) {
+            nextId = 1;
+            let values = [];
+            switch (type) {
+                case 'clustered':
+                    values = [47, 48.5, 49, 50, 50, 51, 51.5, 53];
+                    break;
+                case 'wide':
+                    values = [12, 24, 36, 48, 52, 64, 76, 88];
+                    break;
+                case 'bimodal':
+                    values = [15, 17, 18, 20, 80, 82, 83, 85];
+                    break;
+                case 'outlier':
+                    values = [25, 27, 28, 29, 30, 31, 32, 95];
+                    break;
+            }
+            points = values.map(v => ({ id: nextId++, value: v }));
+            updateUI();
+        }
+
+        // Boot up on load
+        window.onload = function () {
+            resizeCanvas();
+            applyPreset('clustered');
+        };
+    </script>
+</body>
+</html>
