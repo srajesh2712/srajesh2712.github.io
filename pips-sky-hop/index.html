@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Pip's Sky Hop</title>
+<meta name="claude:search" content="A touch music game where you slide a finger to keep Pip, a little glowing sky creature, bouncing on floating cloud pads in time with the tune. Three original songs, stars to collect, and a no-fail mode for young children. A rhythm hopping game for iPad and phones.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#171445;color:#fff;
+    font-family:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+  .screen{position:fixed;inset:0;display:flex;overflow:auto;
+    padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
+    background:rgba(18,15,60,.72)}
+  .screen[hidden]{display:none}
+  .card{margin:auto;width:min(480px,100%);text-align:center}
+  h1{font-size:clamp(36px,9vw,60px);margin:0 0 4px;color:#ffe27a}
+  h2{font-size:36px;margin:0 0 8px;color:#ffe27a}
+  p{font-size:19px;margin:6px 0 16px;color:#d9d6ff}
+  button{font:inherit;font-weight:700;font-size:22px;border:0;border-radius:20px;padding:16px 20px;
+    color:#1c1850;background:#fff;cursor:pointer;touch-action:manipulation}
+  button:active{transform:scale(.97)}
+  .songs{display:grid;gap:12px}
+  .songs button{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:12px}
+  .songs small{display:block;font-size:15px;font-weight:600;opacity:.65}
+  .songs .best{color:#c98a00;white-space:nowrap}
+  .mode{margin-top:18px;background:#4a43a8;color:#fff;font-size:18px}
+  .row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+  #pause{position:fixed;top:calc(12px + env(safe-area-inset-top));right:14px;width:56px;height:56px;padding:0;
+    background:rgba(255,255,255,.22);color:#fff}
+  #pause[hidden]{display:none}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<button id="pause" aria-label="Pause" hidden>II</button>
+
+<div class="screen" id="menu"><div class="card">
+  <h1>Pip's Sky Hop</h1>
+  <p>Slide your finger to land Pip on the clouds.</p>
+  <div class="songs" id="songs"></div>
+  <button class="mode" id="mode"></button>
+</div></div>
+
+<div class="screen" id="paused" hidden><div class="card">
+  <h2>Paused</h2>
+  <div class="row"><button id="resume">Keep hopping</button><button class="quit">Songs</button></div>
+</div></div>
+
+<div class="screen" id="end" hidden><div class="card">
+  <h2 id="endTitle"></h2>
+  <p id="endText"></p>
+  <div class="row"><button id="again">Play again</button><button class="quit">Songs</button></div>
+</div></div>
+
+<script>
+"use strict";
+// ---------- Songs (all original) ----------
+// Melody numbers are steps of a major pentatonic scale, two per beat; null is a rest.
+const _ = null;
+const SONGS = [
+  { id:"moon", name:"Sleepy Moon", level:"Easy", bpm:84, root:60, wave:"triangle", step:0.34,
+    sky:["#171445","#4b3b8f"], pad:"#b9c7ff", bars:24,
+    chords:[0,-3,-7,-5],
+    melody:[[0,_,2,_,3,_,2,_],[4,_,3,_,2,_,1,_],[3,_,5,_,4,3,2,_],[1,_,2,_,0,_,_,_]] },
+  { id:"berry", name:"Berry Bounce", level:"Medium", bpm:102, root:62, wave:"square", step:0.5,
+    sky:["#3a1456","#c2517f"], pad:"#ffc2d6", bars:32,
+    chords:[0,-5,-3,-7],
+    melody:[[0,2,3,_,5,3,2,_],[1,3,4,_,3,1,0,_],[5,_,5,4,3,2,3,_],[4,3,2,1,0,_,0,_]] },
+  { id:"comet", name:"Comet Chase", level:"Tricky", bpm:122, root:57, wave:"sawtooth", step:0.64,
+    sky:["#061b33","#127a86"], pad:"#9ff5dc", bars:40,
+    chords:[0,-4,-2,-7],
+    melody:[[5,5,_,7,6,5,3,_],[4,4,_,6,5,4,2,_],[3,5,7,8,7,5,3,5],[6,_,5,_,3,2,0,_]] },
+];
+const PENTA = [0,2,4,7,9];
+const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+
+// ---------- Saved settings ----------
+let save = { gentle:true, best:{} };
+try { Object.assign(save, JSON.parse(localStorage.getItem("skyhop") || "{}")); } catch {}
+const store = () => { try { localStorage.setItem("skyhop", JSON.stringify(save)); } catch {} };
+
+// ---------- Audio ----------
+let ac, master, noise, timer;
+function initAudio() {
+  if (navigator.audioSession) navigator.audioSession.type = "playback";
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  master = ac.createDynamicsCompressor();
+  master.connect(ac.destination);
+  noise = ac.createBuffer(1, ac.sampleRate * 0.1, ac.sampleRate);
+  const d = noise.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+}
+function tone(out, freq, at, dur, wave, vol, endFreq) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = wave;
+  o.frequency.setValueAtTime(freq, at);
+  if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, at + dur);
+  g.gain.setValueAtTime(0, at);
+  g.gain.linearRampToValueAtTime(vol, at + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+  o.connect(g).connect(out);
+  o.start(at); o.stop(at + dur + 0.02);
+}
+function playBeat(song, bus, beat, at) {
+  const spb = 60 / song.bpm, bar = Math.floor(beat / 4), b = beat % 4;
+  const chord = song.root + song.chords[bar % 4];
+  tone(bus, 130, at, 0.16, "sine", 0.5, 45);                       // kick
+  const s = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter();
+  s.buffer = noise; f.type = "highpass"; f.frequency.value = 6000; g.gain.value = 0.12;
+  s.connect(f).connect(g).connect(bus); s.start(at + spb / 2);      // shaker
+  if (b === 0 || b === 2) tone(bus, hz(chord - 24 + (b ? 7 : 0)), at, spb * 0.9, "triangle", 0.28);
+  if (b === 0) [0, 7, 12].forEach(n => tone(bus, hz(chord - 12 + n), at, spb * 3.8, "sine", 0.05));
+  const line = song.melody[bar % song.melody.length];
+  const soft = song.wave === "triangle" ? 0.22 : 0.07;
+  [0, 1].forEach(i => {
+    const n = line[b * 2 + i];
+    if (n === null) return;
+    const midi = song.root + 12 * Math.floor(n / 5) + PENTA[n % 5];
+    tone(bus, hz(midi), at + i * spb / 2, spb * 0.6, song.wave, soft);
+  });
+}
+
+// ---------- Level ----------
+// A small seeded generator so each song always has the same path.
+function makePads(song) {
+  let seed = song.bpm * 7919;
+  const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const total = song.bars * 4, pads = [];
+  let x = 0, dir = 1;
+  for (let i = 0; i < total; i++) {
+    if (i >= 4) {
+      if (rnd() < 0.3) dir = -dir;
+      x += dir * song.step * (0.35 + 0.65 * rnd());
+      if (Math.abs(x) > 0.82) { dir = -dir; x = Math.sign(x) * 0.82; }
+    }
+    pads.push({ x, star: i >= 4 && i % 4 === 2, got:false, hit:-9 });
+  }
+  return pads;
+}
+
+// ---------- Game ----------
+const canvas = document.getElementById("game"), ctx = canvas.getContext("2d");
+const $ = id => document.getElementById(id);
+const LEAD = 2;                  // beats of count-in before the first landing
+let W = 0, H = 0, state = "menu", song = SONGS[0], pads = [], bus, start = 0;
+let nextSound = 0, nextPad = 0, px = 0, stars = 0, landed = 0, splash = -9, dragX = null;
+
+function resize() {
+  const r = window.devicePixelRatio || 1;
+  W = canvas.clientWidth; H = canvas.clientHeight;
+  canvas.width = W * r; canvas.height = H * r;
+  ctx.setTransform(r, 0, 0, r, 0, 0);
+}
+addEventListener("resize", resize); resize();
+
+const songTime = () => ac ? ac.currentTime - start : 0;
+const padTime = i => (i + LEAD) * 60 / song.bpm;
+const trackHalf = () => Math.min(W * 0.42, H * 0.36);
+
+function schedule() {
+  const spb = 60 / song.bpm, total = song.bars * 4 + LEAD;
+  while (nextSound < total && nextSound * spb < songTime() + 0.25) {
+    const at = start + nextSound * spb;
+    if (nextSound < LEAD) tone(bus, 880, at, 0.12, "sine", 0.25);
+    else playBeat(song, bus, nextSound - LEAD, at);
+    nextSound++;
+  }
+}
+function stopMusic() {
+  clearInterval(timer);
+  if (bus) { bus.disconnect(); bus = null; }
+}
+function show(id) {
+  for (const s of ["menu", "paused", "end"]) $(s).hidden = s !== id;
+  $("pause").hidden = !!id;
+}
+function play(s) {
+  if (!ac) initAudio();
+  stopMusic();
+  ac.resume();
+  song = s; pads = makePads(s);
+  bus = ac.createGain(); bus.gain.value = 0.8; bus.connect(master);
+  start = ac.currentTime + 0.15;
+  nextSound = nextPad = stars = landed = px = 0;
+  splash = -9; dragX = null; state = "play";
+  timer = setInterval(schedule, 40);
+  schedule();
+  show(null);
+}
+function finish(won) {
+  state = "end";
+  if (!won) stopMusic();
+  const total = pads.filter(p => p.star).length;
+  save.best[song.id] = Math.max(save.best[song.id] || 0, stars);
+  store();
+  $("endTitle").textContent = won ? "You did it!" : "Oops, splash!";
+  $("endText").textContent = won
+    ? `★ ${stars} of ${total} stars. You landed ${landed} of ${pads.length} clouds.`
+    : `★ ${stars} stars. You got ${Math.round(landed / pads.length * 100)}% of the way.`;
+  show("end");
+}
+function pauseGame() {
+  if (state !== "play") return;
+  state = "paused"; ac.suspend(); show("paused");
+}
+
+function update(t) {
+  while (nextPad < pads.length && t >= padTime(nextPad)) {
+    const p = pads[nextPad], on = Math.abs(px - p.x) <= (save.gentle ? 0.34 : 0.27);
+    if (on) {
+      landed++; p.hit = t;
+      if (p.star) { p.got = true; stars++; tone(bus, 1320, ac.currentTime, 0.25, "sine", 0.2, 1980); }
+    } else {
+      splash = t;
+      if (!save.gentle) { nextPad++; return finish(false); }
+    }
+    nextPad++;
+  }
+  if (nextPad >= pads.length && t > padTime(pads.length - 1) + 1) finish(true);
+}
+
+// ---------- Drawing ----------
+const DEPTH = 1.1;               // larger means pads stay far away longer
+function project(x, ahead) {
+  const k = 1 / (1 + Math.max(ahead, -0.6) * DEPTH), horizon = H * 0.2, ground = H * 0.78;
+  return { x: W / 2 + x * trackHalf() * k, y: horizon + (ground - horizon) * k, k };
+}
+function cloud(x, y, r, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(x, y, r, r * 0.36, 0, 0, 7);
+  ctx.ellipse(x - r * 0.5, y - r * 0.09, r * 0.42, r * 0.3, 0, 0, 7);
+  ctx.ellipse(x + r * 0.45, y - r * 0.1, r * 0.48, r * 0.33, 0, 0, 7);
+  ctx.fill();
+}
+function star(x, y, r) {
+  ctx.fillStyle = "#ffe27a";
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = i * Math.PI / 5 - Math.PI / 2, d = i % 2 ? r * 0.48 : r;
+    ctx.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+  }
+  ctx.closePath(); ctx.fill();
+}
+function pip(x, y, r, squash, sad) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(1 + squash * 0.25, 1 - squash * 0.25);
+  const glow = ctx.createRadialGradient(0, -r, r * 0.4, 0, -r, r * 2.2);
+  glow.addColorStop(0, "rgba(255,226,122,.55)"); glow.addColorStop(1, "rgba(255,226,122,0)");
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0, -r, r * 2.2, 0, 7); ctx.fill();
+  ctx.strokeStyle = "#ffcf4d"; ctx.lineWidth = r * 0.12; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(0, -r * 1.8); ctx.quadraticCurveTo(r * 0.1, -r * 2.5, r * 0.6, -r * 2.4); ctx.stroke();
+  star(r * 0.62, -r * 2.4, r * 0.3);
+  ctx.fillStyle = "#ffcf4d"; ctx.beginPath(); ctx.arc(0, -r, r, 0, 7); ctx.fill();
+  ctx.fillStyle = "#2a1d52";
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * r * 0.34, -r * 1.15, r * 0.13, r * 0.19, 0, 0, 7); ctx.fill(); }
+  ctx.strokeStyle = "#2a1d52"; ctx.lineWidth = r * 0.09;
+  ctx.beginPath();
+  if (sad) ctx.arc(0, -r * 0.45, r * 0.25, Math.PI * 1.15, Math.PI * 1.85);
+  else ctx.arc(0, -r * 0.8, r * 0.3, Math.PI * 0.2, Math.PI * 0.8);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function draw(now) {
+  const t = state === "menu" ? 0 : songTime();
+  if (state === "play") update(t);
+  const spb = 60 / song.bpm;
+
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, song.sky[0]); sky.addColorStop(1, song.sky[1]);
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#fff";
+  for (let i = 0; i < 70; i++) {
+    ctx.globalAlpha = 0.25 + 0.25 * Math.sin(now / 600 + i);
+    ctx.fillRect((i * 137.5) % W, (i * 89.3) % (H * 0.7), 2.5, 2.5);
+  }
+  ctx.globalAlpha = 1;
+
+  if (state !== "menu") {
+    const r = trackHalf() * 0.25;
+    for (let i = pads.length - 1; i >= 0; i--) {
+      const p = pads[i], ahead = (padTime(i) - t) / spb;
+      if (ahead > 7 || ahead < -0.6) continue;
+      const q = project(p.x, ahead), bump = Math.max(0, 1 - (t - p.hit) * 5);
+      ctx.globalAlpha = Math.min(1, (7 - ahead) / 2);
+      cloud(q.x, q.y + bump * 10, r * q.k, bump > 0 ? "#fff" : song.pad);
+      if (p.star && !p.got) star(q.x, q.y - r * q.k * 0.9, r * q.k * 0.32);
+    }
+    ctx.globalAlpha = 1;
+
+    // Bounce arc: zero height exactly on each landing.
+    const beat = t / spb, u = ((beat % 1) + 1) % 1;
+    const height = 4 * u * (1 - u) * Math.min(H * 0.17, 180);
+    const size = trackHalf() * 0.11, base = project(px, 0), fell = t - splash < 0.45;
+    ctx.fillStyle = "rgba(0,0,0,.25)";
+    ctx.beginPath(); ctx.ellipse(base.x, base.y, size * (1 - u * (1 - u) * 1.6), size * 0.25, 0, 0, 7); ctx.fill();
+    if (fell && save.gentle) cloud(base.x, base.y + 8, size * 1.8, "rgba(255,255,255,.7)");
+    pip(base.x, base.y - height, size, Math.max(0, 1 - Math.min(u, 1 - u) * 8), fell);
+
+    ctx.fillStyle = "rgba(255,255,255,.25)"; ctx.fillRect(0, 0, W, 6);
+    ctx.fillStyle = "#ffe27a"; ctx.fillRect(0, 0, W * Math.min(1, nextPad / pads.length), 6);
+    ctx.font = "700 30px ui-rounded, system-ui, sans-serif";
+    ctx.textAlign = "left"; ctx.textBaseline = "top";
+    ctx.fillText("★ " + stars, 20, 24);
+    if (t < padTime(0)) {
+      ctx.textAlign = "center"; ctx.fillStyle = "#fff";
+      ctx.fillText("Get ready! Slide to steer", W / 2, H * 0.36);
+    }
+  }
+  requestAnimationFrame(draw);
+}
+
+// ---------- Controls: relative slide, so the finger never has to cover Pip ----------
+canvas.addEventListener("pointerdown", e => { dragX = e.clientX; });
+canvas.addEventListener("pointermove", e => {
+  if (dragX === null || state !== "play") return;
+  px = Math.max(-1, Math.min(1, px + (e.clientX - dragX) / trackHalf() * 1.15));
+  dragX = e.clientX;
+});
+for (const n of ["pointerup", "pointercancel"]) addEventListener(n, () => { dragX = null; });
+addEventListener("keydown", e => {
+  if (state !== "play") return;
+  if (e.key === "ArrowLeft") px = Math.max(-1, px - 0.12);
+  if (e.key === "ArrowRight") px = Math.min(1, px + 0.12);
+});
+
+// ---------- Menus ----------
+function menu() {
+  stopMusic();
+  state = "menu";
+  $("songs").replaceChildren(...SONGS.map(s => {
+    const b = document.createElement("button");
+    b.innerHTML = `<span>${s.name}<small>${s.level}</small></span><span class="best">★ ${save.best[s.id] || 0}</span>`;
+    b.onclick = () => play(s);
+    return b;
+  }));
+  $("mode").textContent = save.gentle ? "Little one mode: ON (no falling)" : "Little one mode: OFF (one miss ends)";
+  show("menu");
+}
+$("mode").onclick = () => { save.gentle = !save.gentle; store(); menu(); };
+$("pause").onclick = pauseGame;
+$("resume").onclick = () => { ac.resume(); state = "play"; dragX = null; show(null); };
+$("again").onclick = () => play(song);
+document.querySelectorAll(".quit").forEach(b => b.onclick = () => { ac.resume(); menu(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) pauseGame(); });
+
+menu();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

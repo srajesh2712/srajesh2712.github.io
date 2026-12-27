@@ -1,0 +1,1566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Atmospheric Boundary Layer (ABL) & Stability Explorer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+            overflow-x: hidden;
+        }
+        /* Custom Range Slider Styling */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 8px;
+            border-radius: 999px;
+            background: #334155;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #38bdf8;
+            border: 3px solid #0f172a;
+            margin-top: -6px;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+            transition: transform 0.15s ease, background-color 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+            background: #7dd3fc;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-950 text-slate-100 selection:bg-sky-500 selection:text-white">
+
+    <!-- Top Navigation & Header -->
+    <header class="border-b border-slate-800 bg-slate-900/90 backdrop-blur-md sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col md:flex-row items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">Atmospheric Boundary Layer (ABL) Explorer</h1>
+                    <p class="text-xs text-slate-400">Interactive Meteorology: Diurnal Evolution, Radiation Balance &amp; Pollutant Dispersion</p>
+                </div>
+            </div>
+
+            <!-- Tab Switcher -->
+            <nav class="flex bg-slate-800/80 p-1 rounded-xl border border-slate-700/70 w-full md:w-auto">
+                <button id="tab-diurnal" onclick="switchTab('diurnal')" class="flex-1 md:flex-none px-4 py-2 rounded-lg text-sm font-semibold transition-all bg-sky-600 text-white shadow">
+                    1. Diurnal ABL Cycle (24h)
+                </button>
+                <button id="tab-stability" onclick="switchTab('stability')" class="flex-1 md:flex-none px-4 py-2 rounded-lg text-sm font-semibold transition-all text-slate-300 hover:text-white">
+                    2. Stability &amp; Dispersion
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 flex flex-col gap-5">
+
+        <!-- ===================================================================== -->
+        <!-- TAB 1: DIURNAL ABL EVOLUTION (24-HOUR CYCLE)                          -->
+        <!-- ===================================================================== -->
+        <section id="view-diurnal" class="flex flex-col gap-5">
+            
+            <!-- Control Bar -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col lg:flex-row items-center gap-4">
+                <div class="flex items-center gap-3 w-full lg:w-auto justify-between lg:justify-start">
+                    <button id="btn-play-diurnal" onclick="toggleDiurnalPlay()" class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-semibold text-sm transition shadow-lg shadow-emerald-600/20">
+                        <svg id="icon-play" class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z"/></svg>
+                        <span id="text-play">Play Cycle</span>
+                    </button>
+                    <div class="px-3.5 py-2 rounded-xl bg-slate-800 border border-slate-700 font-mono text-sm sm:text-base font-bold text-sky-400 min-w-[140px] text-center" id="diurnal-clock">
+                        06:00 (Day 1)
+                    </div>
+                </div>
+
+                <!-- Time Slider -->
+                <div class="flex-1 w-full flex flex-col gap-1.5">
+                    <input type="range" id="diurnal-slider" min="0" max="24" step="0.05" value="2.5" class="w-full" oninput="onDiurnalSliderChange(this.value)">
+                    <div class="flex justify-between text-[11px] font-medium text-slate-400 px-1">
+                        <button onclick="setDiurnalHour(0)" class="hover:text-amber-400 transition">06:00 Sunrise 1</button>
+                        <button onclick="setDiurnalHour(6)" class="hover:text-amber-300 transition">12:00 Noon</button>
+                        <button onclick="setDiurnalHour(12)" class="hover:text-orange-400 transition">18:00 Sunset</button>
+                        <button onclick="setDiurnalHour(18)" class="hover:text-indigo-400 transition">00:00 Midnight</button>
+                        <button onclick="setDiurnalHour(24)" class="hover:text-amber-400 transition">06:00 Sunrise 2</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Main Visualization Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                
+                <!-- Canvas Container (8 cols) -->
+                <div class="lg:col-span-8 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl flex flex-col">
+                    <div class="px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-900/70">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">ABL Cross-Section &amp; Radiation Balance (Fair-Weather Summer Land)</span>
+                        <div class="flex flex-wrap items-center gap-3 text-xs">
+                            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-[#f472b6]"></span>Mixed Layer</span>
+                            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-[#38bdf8]"></span>Entrainment / Capping Inv.</span>
+                            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-[#4ade80]"></span>Residual Layer</span>
+                            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-[#1d4ed8]"></span>Stable BL</span>
+                        </div>
+                    </div>
+                    <div class="relative w-full h-[380px] sm:h-[440px]" id="diurnal-canvas-wrapper">
+                        <canvas id="diurnal-canvas"></canvas>
+                    </div>
+                </div>
+
+                <!-- Live Meteorological Readout Panel (4 cols) -->
+                <div class="lg:col-span-4 flex flex-col gap-4">
+                    
+                    <!-- Phase Card -->
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl flex-1 flex flex-col justify-between gap-4">
+                        <div>
+                            <div class="flex items-center justify-between mb-2">
+                                <span id="phase-badge" class="px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                    Morning Convective Growth
+                                </span>
+                                <span id="abl-height-readout" class="text-xs font-mono text-slate-400">z<sub>i</sub> ≈ 650 m</span>
+                            </div>
+                            <h2 id="phase-title" class="text-lg font-bold text-white mb-2">Thermals &amp; Mixed Layer Expansion</h2>
+                            <p id="phase-desc" class="text-sm text-slate-300 leading-relaxed">
+                                Solar shortwave radiation warms the land surface. Buoyant warm air thermals rise, vigorously mixing heat, moisture, and pollutants upward while eroding the nocturnal layers from below.
+                            </p>
+                        </div>
+
+                        <!-- Radiation Balance Meter -->
+                        <div class="bg-slate-950/70 rounded-xl p-3.5 border border-slate-800/80 space-y-2.5">
+                            <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Surface Radiation Balance</div>
+                            
+                            <!-- Shortwave -->
+                            <div>
+                                <div class="flex justify-between text-xs mb-1">
+                                    <span class="text-amber-300 font-medium flex items-center gap-1.5">
+                                        ☀️ Incoming Shortwave (Solar)
+                                    </span>
+                                    <span id="sw-value" class="font-mono text-amber-300">420 W/m²</span>
+                                </div>
+                                <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                                    <div id="sw-bar" class="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-150" style="width: 55%;"></div>
+                                </div>
+                            </div>
+
+                            <!-- Longwave -->
+                            <div>
+                                <div class="flex justify-between text-xs mb-1">
+                                    <span class="text-rose-400 font-medium flex items-center gap-1.5">
+                                        🌡️ Outgoing Longwave (Earth IR)
+                                    </span>
+                                    <span id="lw-value" class="font-mono text-rose-400">-110 W/m² (Net)</span>
+                                </div>
+                                <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                                    <div id="lw-bar" class="h-full bg-gradient-to-r from-rose-600 to-orange-400 transition-all duration-150" style="width: 75%;"></div>
+                                </div>
+                            </div>
+
+                            <!-- Net Heat Flux -->
+                            <div class="pt-1 border-t border-slate-800 flex justify-between items-center text-xs">
+                                <span class="text-slate-400">Surface Sensible Heat Flux:</span>
+                                <span id="flux-status" class="font-semibold text-emerald-400">+Positive (Surface Warming Air)</span>
+                            </div>
+                        </div>
+
+                        <!-- Active Layers Checklist -->
+                        <div class="space-y-1.5 text-xs">
+                            <div class="font-semibold text-slate-400 uppercase tracking-wider mb-1">Active Boundary Layers</div>
+                            <div id="layer-status-list" class="space-y-1.5">
+                                <!-- Populated dynamically -->
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- TAB 2: ATMOSPHERIC STABILITY, WIND PROFILES & DISPERSION              -->
+        <!-- ===================================================================== -->
+        <section id="view-stability" class="hidden flex-col gap-5">
+            
+            <!-- Regime Selector & Custom Physics Sliders -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col lg:flex-row items-center justify-between gap-4">
+                
+                <!-- Preset Regime Buttons -->
+                <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 mr-1">Stability Regime:</span>
+                    <button id="btn-regime-unstable" onclick="setStabilityRegime('unstable')" class="flex-1 sm:flex-none px-4 py-2 rounded-xl text-sm font-semibold border transition bg-rose-500/20 border-rose-500 text-rose-300 shadow-lg shadow-rose-500/10">
+                        Unstable (Sunny Day)
+                    </button>
+                    <button id="btn-regime-neutral" onclick="setStabilityRegime('neutral')" class="flex-1 sm:flex-none px-4 py-2 rounded-xl text-sm font-semibold border border-slate-700 bg-slate-800/60 text-slate-300 hover:text-white transition">
+                        Neutral (Windy / Overcast)
+                    </button>
+                    <button id="btn-regime-stable" onclick="setStabilityRegime('stable')" class="flex-1 sm:flex-none px-4 py-2 rounded-xl text-sm font-semibold border border-slate-700 bg-slate-800/60 text-slate-300 hover:text-white transition">
+                        Stable (Clear Night)
+                    </button>
+                </div>
+
+                <!-- Fine-Tune Sliders -->
+                <div class="flex flex-col sm:flex-row items-center gap-4 w-full lg:w-auto bg-slate-950/60 px-4 py-2.5 rounded-xl border border-slate-800">
+                    <div class="w-full sm:w-44">
+                        <div class="flex justify-between text-[11px] mb-1">
+                            <span class="text-slate-400">Surface Heat Flux:</span>
+                            <span id="label-heatflux" class="font-mono text-amber-400 font-semibold">Strong Heating</span>
+                        </div>
+                        <input type="range" id="slider-heatflux" min="-1" max="1" step="0.05" value="0.85" class="w-full" oninput="onCustomPhysicsChange()">
+                    </div>
+                    <div class="w-full sm:w-44">
+                        <div class="flex justify-between text-[11px] mb-1">
+                            <span class="text-slate-400">Geostrophic Wind (M<sub>BL</sub>):</span>
+                            <span id="label-windspeed" class="font-mono text-sky-400 font-semibold">Moderate</span>
+                        </div>
+                        <input type="range" id="slider-windspeed" min="0.2" max="1.0" step="0.05" value="0.55" class="w-full" oninput="onCustomPhysicsChange()">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Main Interactive Simulation & Graphs -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                
+                <!-- Smokestack Plume & Turbulence Canvas (7 cols) -->
+                <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl flex flex-col">
+                    <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between bg-slate-900/70">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Vertical Mixing &amp; Smokestack Plume Dispersion</span>
+                        <span id="plume-type-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                            Looping Plume (Rapid Dilution)
+                        </span>
+                    </div>
+                    <div class="relative w-full h-[380px] sm:h-[430px]" id="stability-canvas-wrapper">
+                        <canvas id="stability-canvas"></canvas>
+                    </div>
+                </div>
+
+                <!-- Right Panel: Wind Speed Profile & Temperature Profile Graphs (5 cols) -->
+                <div class="lg:col-span-5 flex flex-col gap-5">
+                    
+                    <!-- Wind Speed Profile Graph (z vs M) -->
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl flex flex-col flex-1">
+                        <div class="px-4 py-2.5 border-b border-slate-800 flex items-center justify-between bg-slate-900/70">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Wind Speed Profile: Height (z) vs Wind (M)</span>
+                            <span class="text-[11px] text-slate-400">Compare vs. Neutral</span>
+                        </div>
+                        <div class="relative w-full h-[195px]" id="wind-profile-wrapper">
+                            <canvas id="wind-profile-canvas"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Temperature Lapse Rate Profile Graph (z vs T) -->
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl flex flex-col flex-1">
+                        <div class="px-4 py-2.5 border-b border-slate-800 flex items-center justify-between bg-slate-900/70">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Temperature Profile: Height (z) vs Temp (T)</span>
+                            <span class="text-[11px] text-slate-400">Dashed = Dry Adiabatic</span>
+                        </div>
+                        <div class="relative w-full h-[195px]" id="temp-profile-wrapper">
+                            <canvas id="temp-profile-canvas"></canvas>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- Bottom Explanation Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg">
+                    <div class="text-xs font-bold uppercase tracking-wider text-sky-400 mb-1">1. Driving Mechanism &amp; Weather</div>
+                    <p id="card-weather" class="text-sm text-slate-300 leading-relaxed">
+                        Strong incoming shortwave solar radiation heats the ground, creating buoyant rising thermals and convective eddies. Typical on clear, sunny summer afternoons with light-to-moderate wind.
+                    </p>
+                </div>
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg">
+                    <div class="text-xs font-bold uppercase tracking-wider text-amber-400 mb-1">2. Vertical Mixing &amp; Wind Profile</div>
+                    <p id="card-wind" class="text-sm text-slate-300 leading-relaxed">
+                        Vigorous vertical mixing transfers momentum rapidly between heights, making wind speed nearly uniform with height (steep curve) above a shallow surface layer.
+                    </p>
+                </div>
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg">
+                    <div class="text-xs font-bold uppercase tracking-wider text-emerald-400 mb-1">3. Pollutant Dispersion Impact</div>
+                    <p id="card-dispersion" class="text-sm text-slate-300 leading-relaxed">
+                        Pollutants disperse rapidly through a deep mixed layer, keeping average ground concentrations low. Large thermals can cause a <strong>looping plume</strong> that occasionally touches down briefly.
+                    </p>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <script>
+        // =========================================================================
+        // GLOBAL STATE & TAB MANAGEMENT
+        // =========================================================================
+        let activeTab = 'diurnal';
+        let animTime = 0;
+
+        // Tab 1 State: Diurnal Cycle (hours elapsed since Day 1 Sunrise 06:00, range 0 to 24)
+        let diurnalHour = 2.5; // Starts at 08:30 AM Day 1 so user immediately sees growing Mixed Layer & thermals
+        let isDiurnalPlaying = true;
+
+        // Tab 2 State: Stability Regime
+        let stabilityRegime = 'unstable'; // 'unstable' | 'neutral' | 'stable'
+        let heatFlux = 0.85;  // -1 (strong cooling) to +1 (strong heating)
+        let windSpeed = 0.55; // 0.2 to 1.0
+
+        function switchTab(tab) {
+            activeTab = tab;
+            const diurnalView = document.getElementById('view-diurnal');
+            const stabilityView = document.getElementById('view-stability');
+            const btnDiurnal = document.getElementById('tab-diurnal');
+            const btnStability = document.getElementById('tab-stability');
+
+            if (tab === 'diurnal') {
+                diurnalView.classList.remove('hidden');
+                diurnalView.classList.add('flex');
+                stabilityView.classList.add('hidden');
+                stabilityView.classList.remove('flex');
+
+                btnDiurnal.className = 'flex-1 md:flex-none px-4 py-2 rounded-lg text-sm font-semibold transition-all bg-sky-600 text-white shadow';
+                btnStability.className = 'flex-1 md:flex-none px-4 py-2 rounded-lg text-sm font-semibold transition-all text-slate-300 hover:text-white';
+            } else {
+                stabilityView.classList.remove('hidden');
+                stabilityView.classList.add('flex');
+                diurnalView.classList.add('hidden');
+                diurnalView.classList.remove('flex');
+
+                btnStability.className = 'flex-1 md:flex-none px-4 py-2 rounded-lg text-sm font-semibold transition-all bg-sky-600 text-white shadow';
+                btnDiurnal.className = 'flex-1 md:flex-none px-4 py-2 rounded-lg text-sm font-semibold transition-all text-slate-300 hover:text-white';
+            }
+            resizeAllCanvases();
+        }
+
+        // =========================================================================
+        // CANVAS RESIZING UTILITY (HIGH-DPI SUPPORT)
+        // =========================================================================
+        function setupCanvas(canvasId, wrapperId) {
+            const canvas = document.getElementById(canvasId);
+            const wrapper = document.getElementById(wrapperId);
+            if (!canvas || !wrapper) return null;
+            const rect = wrapper.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            const ctx = canvas.getContext('2d');
+            ctx.scale(dpr, dpr);
+            return { canvas, ctx, width: rect.width, height: rect.height };
+        }
+
+        let canvases = {};
+        function resizeAllCanvases() {
+            canvases.diurnal = setupCanvas('diurnal-canvas', 'diurnal-canvas-wrapper');
+            canvases.stability = setupCanvas('stability-canvas', 'stability-canvas-wrapper');
+            canvases.windProfile = setupCanvas('wind-profile-canvas', 'wind-profile-wrapper');
+            canvases.tempProfile = setupCanvas('temp-profile-canvas', 'temp-profile-wrapper');
+        }
+        window.addEventListener('resize', resizeAllCanvases);
+
+        // =========================================================================
+        // TAB 1 LOGIC: DIURNAL ABL EVOLUTION (24-HOUR CYCLE)
+        // =========================================================================
+        function toggleDiurnalPlay() {
+            isDiurnalPlaying = !isDiurnalPlaying;
+            const btn = document.getElementById('btn-play-diurnal');
+            const text = document.getElementById('text-play');
+            const icon = document.getElementById('icon-play');
+            if (isDiurnalPlaying) {
+                text.textContent = 'Pause Cycle';
+                btn.className = 'flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 active:scale-95 text-white font-semibold text-sm transition shadow-lg shadow-amber-600/20';
+                icon.innerHTML = '<path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"/>';
+            } else {
+                text.textContent = 'Play Cycle';
+                btn.className = 'flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-semibold text-sm transition shadow-lg shadow-emerald-600/20';
+                icon.innerHTML = '<path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z"/>';
+            }
+        }
+
+        function onDiurnalSliderChange(val) {
+            diurnalHour = parseFloat(val);
+            if (isDiurnalPlaying) toggleDiurnalPlay(); // Pause when user manually scrubs
+            updateDiurnalUI();
+        }
+
+        function setDiurnalHour(h) {
+            diurnalHour = h;
+            document.getElementById('diurnal-slider').value = h;
+            if (isDiurnalPlaying) toggleDiurnalPlay();
+            updateDiurnalUI();
+        }
+
+        // Compute normalized ABL layer heights (0.0 to 1.0 of ABL diagram height) for any hour t in [0, 24]
+        // t = 0: 06:00 Sunrise Day 1
+        // t = 12: 18:00 Sunset Day 1
+        // t = 24: 06:00 Sunrise Day 2
+        function getABLLayerHeights(t) {
+            // Maximum top of ABL (below Free Atmosphere) is ~0.78
+            const maxTop = 0.76;
+            const capThickness = 0.08;
+
+            if (t <= 12) {
+                // DAYTIME (06:00 to 18:00)
+                // Rapid convective growth after sunrise (sigmoid/logistic curve)
+                const progress = t / 12; // 0 to 1
+                // S-curve growth: slow right at 06:00, steep morning rise (08:00-11:00), plateau afternoon
+                const growth = 1 / (1 + Math.exp(-9 * (progress - 0.25)));
+                const normGrowth = (growth - 1 / (1 + Math.exp(2.25))) / (1 / (1 + Math.exp(-6.75)) - 1 / (1 + Math.exp(2.25)));
+                
+                const mixedTop = 0.02 + normGrowth * (maxTop - capThickness - 0.02);
+                const ezTop = mixedTop + capThickness;
+
+                // Before mixed layer fully erodes previous night's layers (first ~3.5 hours after sunrise)
+                const prevSblTop = Math.max(0, 0.24 * (1 - progress * 3.2));
+                const prevResTop = Math.max(mixedTop, 0.68);
+
+                return {
+                    isDay: true,
+                    mixedTop,
+                    ezTop,
+                    sblTop: prevSblTop > mixedTop ? prevSblTop : 0,
+                    residualTop: prevResTop > ezTop ? prevResTop : 0,
+                    cappingTop: Math.max(ezTop, prevResTop > ezTop ? prevResTop + capThickness : ezTop)
+                };
+            } else {
+                // NIGHTTIME (18:00 to 06:00 next day)
+                const nightProgress = (t - 12) / 12; // 0 to 1
+                // Stable BL grows logarithmically/parabolically from surface up to ~0.25
+                const sblTop = 0.25 * Math.pow(nightProgress, 0.55);
+                // Residual layer sits from sblTop up to slight subsidence (~0.68)
+                const residualTop = (maxTop - capThickness) - 0.04 * nightProgress;
+                const cappingTop = residualTop + capThickness;
+
+                return {
+                    isDay: false,
+                    mixedTop: 0,
+                    ezTop: 0,
+                    sblTop,
+                    residualTop,
+                    cappingTop
+                };
+            }
+        }
+
+        function updateDiurnalUI() {
+            // Format clock (t=0 is 06:00 Day 1)
+            const totalHours = (6 + diurnalHour) % 24;
+            const hrs = Math.floor(totalHours);
+            const mins = Math.floor((totalHours - hrs) * 60);
+            const dayLabel = diurnalHour < 18 ? 'Day 1' : 'Day 2';
+            const timeStr = `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')} (${dayLabel})`;
+            document.getElementById('diurnal-clock').textContent = timeStr;
+
+            // Solar shortwave & terrestrial longwave calculations
+            let sw = 0;
+            if (diurnalHour >= 0 && diurnalHour <= 12) {
+                sw = Math.round(820 * Math.sin((diurnalHour / 12) * Math.PI));
+            }
+            const lw = Math.round(95 + 35 * Math.sin(((diurnalHour - 2) / 24) * 2 * Math.PI));
+            const netHeat = sw * 0.45 - lw;
+
+            document.getElementById('sw-value').textContent = `${sw} W/m²`;
+            document.getElementById('sw-bar').style.width = `${Math.min(100, (sw / 820) * 100)}%`;
+
+            document.getElementById('lw-value').textContent = `-${lw} W/m²`;
+            document.getElementById('lw-bar').style.width = `${Math.min(100, (lw / 140) * 100)}%`;
+
+            const fluxEl = document.getElementById('flux-status');
+            if (netHeat > 15) {
+                fluxEl.textContent = `+${Math.round(netHeat)} W/m² (Surface Heats Air)`;
+                fluxEl.className = 'font-semibold text-emerald-400';
+            } else if (netHeat < -15) {
+                fluxEl.textContent = `${Math.round(netHeat)} W/m² (Ground Cools Air)`;
+                fluxEl.className = 'font-semibold text-sky-400';
+            } else {
+                fluxEl.textContent = `~0 W/m² (Radiative Transition)`;
+                fluxEl.className = 'font-semibold text-amber-300';
+            }
+
+            // Phase descriptions
+            const badge = document.getElementById('phase-badge');
+            const title = document.getElementById('phase-title');
+            const desc = document.getElementById('phase-desc');
+            const heightReadout = document.getElementById('abl-height-readout');
+            const layers = getABLLayerHeights(diurnalHour);
+
+            const approxMeters = Math.round((layers.isDay ? layers.mixedTop : layers.sblTop) * 2200);
+            heightReadout.innerHTML = layers.isDay ? `Mixed Layer z<sub>i</sub> ≈ ${approxMeters} m` : `Stable BL h ≈ ${approxMeters} m`;
+
+            if (diurnalHour < 3.5) {
+                badge.textContent = 'Morning Transition (After Sunrise)';
+                badge.className = 'px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide bg-amber-500/20 text-amber-300 border border-amber-500/30';
+                title.textContent = 'Thermals Erode Nocturnal Layers';
+                desc.textContent = 'Incoming shortwave radiation warms the ground. New convective thermals form, creating a shallow Mixed Layer that rapidly eats upward through the nocturnal Stable BL and Residual Layer.';
+            } else if (diurnalHour < 11.2) {
+                badge.textContent = 'Daytime Convective Boundary Layer';
+                badge.className = 'px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide bg-pink-500/20 text-pink-300 border border-pink-500/30';
+                title.textContent = 'Deep Turbulent Mixed Layer & Entrainment';
+                desc.textContent = 'Strong solar heating drives vigorous rising thermals. The Mixed Layer reaches its peak depth (~1.5 km). Overshooting thermals entrain warm Free Atmosphere air at the Entrainment Zone (E.Z.).';
+            } else if (diurnalHour < 13.0) {
+                badge.textContent = 'Sunset Transition';
+                badge.className = 'px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide bg-orange-500/20 text-orange-300 border border-orange-500/30';
+                title.textContent = 'Solar Heating Stops & Turbulence Decays';
+                desc.textContent = 'Shortwave solar radiation drops to zero. Buoyant thermals collapse. Outgoing longwave infrared radiation begins cooling the land surface rapidly.';
+            } else if (diurnalHour < 23.2) {
+                badge.textContent = 'Nocturnal Stable Boundary Layer';
+                badge.className = 'px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide bg-blue-500/20 text-blue-300 border border-blue-500/30';
+                title.textContent = 'Radiative Cooling & Residual Layer Aloft';
+                desc.textContent = 'Continuous longwave cooling chills the ground, forming a shallow, dense Stable Boundary Layer (dark blue) where turbulence is suppressed. Above it, the inactive Residual Layer (green) retains daytime air properties.';
+            } else {
+                badge.textContent = 'Day 2 Sunrise — Cycle Repeats';
+                badge.className = 'px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide bg-amber-500/20 text-amber-300 border border-amber-500/30';
+                title.textContent = 'Following Sunrise Re-ignites Convection';
+                desc.textContent = 'As the sun rises on Day 2, shortwave radiation heats the surface once more, generating fresh thermals that begin eroding the nocturnal Stable BL and restarting the 24-hour cycle.';
+            }
+
+            // Active layers checklist
+            const listEl = document.getElementById('layer-status-list');
+            if (layers.isDay) {
+                listEl.innerHTML = `
+                    <div class="flex items-center justify-between bg-slate-800/60 px-2.5 py-1.5 rounded-lg border-l-4 border-[#f472b6]">
+                        <span class="font-medium text-slate-200">Mixed Layer (Convective)</span>
+                        <span class="text-emerald-400 font-semibold">Active Turbulence</span>
+                    </div>
+                    <div class="flex items-center justify-between bg-slate-800/60 px-2.5 py-1.5 rounded-lg border-l-4 border-[#38bdf8]">
+                        <span class="font-medium text-slate-200">Entrainment Zone (E.Z.)</span>
+                        <span class="text-sky-300 font-semibold">Mixing Top Lid</span>
+                    </div>
+                    ${layers.residualTop > 0 ? `
+                    <div class="flex items-center justify-between bg-slate-800/60 px-2.5 py-1.5 rounded-lg border-l-4 border-[#4ade80]">
+                        <span class="font-medium text-slate-200">Residual Layer (Aloft)</span>
+                        <span class="text-amber-300 font-semibold">Being Eroded</span>
+                    </div>` : ''}
+                `;
+            } else {
+                listEl.innerHTML = `
+                    <div class="flex items-center justify-between bg-slate-800/60 px-2.5 py-1.5 rounded-lg border-l-4 border-[#1d4ed8]">
+                        <span class="font-medium text-slate-200">Stable (Nocturnal) BL</span>
+                        <span class="text-blue-300 font-semibold">Suppressed Mixing</span>
+                    </div>
+                    <div class="flex items-center justify-between bg-slate-800/60 px-2.5 py-1.5 rounded-lg border-l-4 border-[#4ade80]">
+                        <span class="font-medium text-slate-200">Residual Layer</span>
+                        <span class="text-emerald-300 font-semibold">Neutral / Inactive</span>
+                    </div>
+                    <div class="flex items-center justify-between bg-slate-800/60 px-2.5 py-1.5 rounded-lg border-l-4 border-[#38bdf8]">
+                        <span class="font-medium text-slate-200">Capping Inversion</span>
+                        <span class="text-sky-300 font-semibold">Top Lid</span>
+                    </div>
+                `;
+            }
+        }
+
+        // Helper: Draw Wavy Radiation Arrow
+        function drawWavyArrow(ctx, x1, y1, x2, y2, color, waveAmp, waveFreq, phase, label) {
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.fillStyle = color;
+            ctx.lineWidth = 2.5;
+
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const len = Math.hypot(dx, dy);
+            const angle = Math.atan2(dy, dx);
+
+            ctx.translate(x1, y1);
+            ctx.rotate(angle);
+
+            ctx.beginPath();
+            const steps = 40;
+            for (let i = 0; i <= steps; i++) {
+                const t = i / steps;
+                const px = t * (len - 10);
+                const py = Math.sin(t * waveFreq * Math.PI * 2 - phase) * waveAmp * Math.sin(t * Math.PI);
+                if (i === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+
+            // Arrowhead
+            ctx.beginPath();
+            ctx.moveTo(len, 0);
+            ctx.lineTo(len - 11, -5.5);
+            ctx.lineTo(len - 8, 0);
+            ctx.lineTo(len - 11, 5.5);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.restore();
+
+            if (label) {
+                ctx.save();
+                ctx.fillStyle = color;
+                ctx.font = 'bold 11px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(label, (x1 + x2) / 2, Math.min(y1, y2) - 8);
+                ctx.restore();
+            }
+        }
+
+        // Render Diurnal Canvas (Split into Left: Live Atmospheric Column & Right: 24h Evolution Timeline Graph)
+        function renderDiurnalCanvas() {
+            const c = canvases.diurnal;
+            if (!c) return;
+            const { ctx, width, height } = c;
+            ctx.clearRect(0, 0, width, height);
+
+            const groundY = height - 42;
+            const topY = 26;
+            const plotH = groundY - topY;
+
+            // Sky brightness interpolation based on diurnalHour (0..12 is day, 12..24 is night)
+            let dayFactor = 0;
+            if (diurnalHour <= 12) {
+                dayFactor = Math.sin((diurnalHour / 12) * Math.PI);
+            }
+            // Sky background gradient
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+            if (dayFactor > 0.05) {
+                const rTop = Math.round(15 + dayFactor * 20);
+                const gTop = Math.round(23 + dayFactor * 95);
+                const bTop = Math.round(42 + dayFactor * 175);
+                const rBot = Math.round(30 + dayFactor * 130);
+                const gBot = Math.round(41 + dayFactor * 165);
+                const bBot = Math.round(59 + dayFactor * 185);
+                skyGrad.addColorStop(0, `rgb(${rTop}, ${gTop}, ${bTop})`);
+                skyGrad.addColorStop(1, `rgb(${rBot}, ${gBot}, ${bBot})`);
+            } else {
+                skyGrad.addColorStop(0, '#070b19');
+                skyGrad.addColorStop(1, '#131c36');
+            }
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, width, groundY);
+
+            // Stars at night
+            if (dayFactor < 0.35) {
+                const starAlpha = (0.35 - dayFactor) / 0.35;
+                ctx.fillStyle = `rgba(255, 255, 255, ${starAlpha * 0.75})`;
+                const stars = [[0.08, 0.12], [0.18, 0.08], [0.27, 0.18], [0.42, 0.09], [0.58, 0.14], [0.74, 0.07], [0.88, 0.15]];
+                stars.forEach(([sx, sy]) => {
+                    ctx.beginPath();
+                    ctx.arc(sx * width, sy * groundY, 1.5, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+            }
+
+            // Layout geometry:
+            // Left 34% = Active Live Atmospheric Column (with Sun/Moon, Radiation Waves, Thermals)
+            // Right 66% = 24-Hour Diurnal Evolution Diagram (matching textbook diagram with live cursor)
+            const splitX = Math.max(150, width * 0.34);
+
+            // ---------------- LEFT PANEL: LIVE COLUMN ----------------
+            const colLeft = 24;
+            const colRight = splitX - 20;
+            const colW = colRight - colLeft;
+            const layers = getABLLayerHeights(diurnalHour);
+
+            // Draw Free Atmosphere label
+            ctx.fillStyle = dayFactor > 0.4 ? 'rgba(15, 23, 42, 0.8)' : 'rgba(226, 232, 240, 0.85)';
+            ctx.font = '600 11px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Free Atmosphere', colLeft + colW / 2, topY + 14);
+
+            // Draw active layers inside Left Column
+            if (layers.isDay) {
+                // Capping / Entrainment Zone
+                const ezY = groundY - layers.ezTop * plotH;
+                const mixY = groundY - layers.mixedTop * plotH;
+
+                if (layers.residualTop > layers.ezTop) {
+                    const resY = groundY - layers.residualTop * plotH;
+                    const capY = groundY - layers.cappingTop * plotH;
+                    ctx.fillStyle = 'rgba(56, 189, 248, 0.78)';
+                    ctx.fillRect(colLeft, capY, colW, resY - capY);
+                    ctx.fillStyle = 'rgba(74, 222, 128, 0.78)';
+                    ctx.fillRect(colLeft, resY, colW, ezY - resY);
+                }
+
+                ctx.fillStyle = 'rgba(56, 189, 248, 0.85)';
+                ctx.fillRect(colLeft, ezY, colW, mixY - ezY);
+
+                ctx.fillStyle = 'rgba(244, 114, 182, 0.85)';
+                ctx.fillRect(colLeft, mixY, colW, groundY - mixY);
+
+                // Animated Rising Convective Thermals (swirling arrows/bubbles)
+                if (layers.mixedTop > 0.06) {
+                    const numThermals = 3;
+                    for (let i = 0; i < numThermals; i++) {
+                        const tx = colLeft + colW * (0.22 + i * 0.28);
+                        const cycle = ((animTime * 0.45 + i * 0.33) % 1);
+                        const ty = groundY - 12 - cycle * Math.max(10, (groundY - mixY - 22));
+                        const alpha = Math.sin(cycle * Math.PI);
+
+                        ctx.save();
+                        ctx.strokeStyle = `rgba(255, 255, 255, ${alpha * 0.85})`;
+                        ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 0.85})`;
+                        ctx.lineWidth = 2;
+
+                        // Rising thermal plume spiral
+                        ctx.beginPath();
+                        for (let s = 0; s <= 16; s++) {
+                            const st = s / 16;
+                            const py = ty + (1 - st) * 26;
+                            const px = tx + Math.sin(st * Math.PI * 2 + animTime * 4 + i) * 7;
+                            if (s === 0) ctx.moveTo(px, py);
+                            else ctx.lineTo(px, py);
+                        }
+                        ctx.stroke();
+
+                        // Upward chevron
+                        ctx.beginPath();
+                        ctx.moveTo(tx, ty - 5);
+                        ctx.lineTo(tx - 4, ty + 2);
+                        ctx.lineTo(tx + 4, ty + 2);
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.restore();
+                    }
+                }
+            } else {
+                // Nighttime: Capping Inversion, Residual Layer, Stable BL
+                const capY = groundY - layers.cappingTop * plotH;
+                const resY = groundY - layers.residualTop * plotH;
+                const sblY = groundY - layers.sblTop * plotH;
+
+                ctx.fillStyle = 'rgba(56, 189, 248, 0.78)';
+                ctx.fillRect(colLeft, capY, colW, resY - capY);
+
+                ctx.fillStyle = 'rgba(74, 222, 128, 0.78)';
+                ctx.fillRect(colLeft, resY, colW, sblY - resY);
+
+                ctx.fillStyle = 'rgba(29, 78, 216, 0.92)';
+                ctx.fillRect(colLeft, sblY, colW, groundY - sblY);
+
+                // Flat laminar flow lines inside Stable BL
+                ctx.strokeStyle = 'rgba(147, 197, 253, 0.55)';
+                ctx.lineWidth = 1.5;
+                for (let row = 0; row < 2; row++) {
+                    const ly = sblY + (groundY - sblY) * (0.35 + row * 0.35);
+                    if (groundY - sblY > 16) {
+                        const offset = (animTime * 25 + row * 20) % 30;
+                        ctx.beginPath();
+                        ctx.moveTo(colLeft + 10 + offset, ly);
+                        ctx.lineTo(colLeft + 28 + offset, ly);
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            // Column Border
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.4)';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(colLeft, topY, colW, plotH);
+
+            // Sun or Moon + Radiation Arrows in Left Column
+            if (diurnalHour <= 12) {
+                // Sun arc
+                const sunProgress = diurnalHour / 12;
+                const sunX = colLeft + 18 + sunProgress * (colW - 36);
+                const sunY = topY + 34 - Math.sin(sunProgress * Math.PI) * 18;
+
+                // Sun glow
+                const sunGlow = ctx.createRadialGradient(sunX, sunY, 3, sunX, sunY, 24);
+                sunGlow.addColorStop(0, '#fef08a');
+                sunGlow.addColorStop(0.5, 'rgba(250, 204, 21, 0.6)');
+                sunGlow.addColorStop(1, 'rgba(250, 204, 21, 0)');
+                ctx.fillStyle = sunGlow;
+                ctx.beginPath();
+                ctx.arc(sunX, sunY, 24, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#fde047';
+                ctx.beginPath();
+                ctx.arc(sunX, sunY, 10, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Incoming Shortwave Arrow (Yellow)
+                if (dayFactor > 0.12) {
+                    drawWavyArrow(ctx, sunX, sunY + 14, colLeft + colW * 0.32, groundY - 6, '#facc15', 4.5, 4, animTime * 6, 'SW');
+                }
+            } else {
+                // Moon arc
+                const moonProgress = (diurnalHour - 12) / 12;
+                const moonX = colLeft + 18 + moonProgress * (colW - 36);
+                const moonY = topY + 34 - Math.sin(moonProgress * Math.PI) * 18;
+
+                ctx.fillStyle = '#e2e8f0';
+                ctx.beginPath();
+                ctx.arc(moonX, moonY, 9, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#0c1326';
+                ctx.beginPath();
+                ctx.arc(moonX + 4, moonY - 2, 7.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Outgoing Longwave Infrared Arrow (Red/Orange — active both day & night!)
+            drawWavyArrow(ctx, colLeft + colW * 0.72, groundY - 4, colLeft + colW * 0.72, topY + 46, '#fb7185', 4, 4, animTime * 4.5, 'LW');
+
+            // ---------------- RIGHT PANEL: 24-HOUR EVOLUTION DIAGRAM ----------------
+            const graphLeft = splitX + 26;
+            const graphRight = width - 22;
+            const graphW = graphRight - graphLeft;
+
+            // Pre-sample 24h curves to render smooth continuous polygons
+            const samples = 120;
+            const ptsMixed = [];
+            const ptsEz = [];
+            const ptsSbl = [];
+            const ptsRes = [];
+            const ptsCap = [];
+
+            for (let i = 0; i <= samples; i++) {
+                const t = (i / samples) * 24;
+                const x = graphLeft + (i / samples) * graphW;
+                const l = getABLLayerHeights(t);
+                ptsMixed.push({ x, y: groundY - l.mixedTop * plotH, isDay: l.isDay });
+                ptsEz.push({ x, y: groundY - l.ezTop * plotH, isDay: l.isDay });
+                ptsSbl.push({ x, y: groundY - l.sblTop * plotH, isDay: l.isDay });
+                ptsRes.push({ x, y: groundY - l.residualTop * plotH, isDay: l.isDay });
+                ptsCap.push({ x, y: groundY - l.cappingTop * plotH, isDay: l.isDay });
+            }
+
+            // Split index at Sunset (t = 12 -> i = 60)
+            const midIdx = samples / 2;
+
+            // 1. DAYTIME POLYGONS (0 to 12h)
+            // Capping/Entrainment Zone (Light Blue)
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.82)';
+            ctx.beginPath();
+            ctx.moveTo(ptsMixed[0].x, ptsMixed[0].y);
+            for (let i = 0; i <= midIdx; i++) ctx.lineTo(ptsEz[i].x, ptsEz[i].y);
+            for (let i = midIdx; i >= 0; i--) ctx.lineTo(ptsMixed[i].x, ptsMixed[i].y);
+            ctx.closePath();
+            ctx.fill();
+
+            // Mixed Layer (Pink)
+            ctx.fillStyle = 'rgba(244, 114, 182, 0.85)';
+            ctx.beginPath();
+            ctx.moveTo(graphLeft, groundY);
+            for (let i = 0; i <= midIdx; i++) ctx.lineTo(ptsMixed[i].x, ptsMixed[i].y);
+            ctx.lineTo(ptsMixed[midIdx].x, groundY);
+            ctx.closePath();
+            ctx.fill();
+
+            // Early morning decaying Residual & SBL before Mixed Layer overtakes them
+            ctx.fillStyle = 'rgba(74, 222, 128, 0.72)';
+            ctx.beginPath();
+            ctx.moveTo(graphLeft, groundY - 0.68 * plotH);
+            for (let i = 0; i <= 24; i++) {
+                if (ptsMixed[i].y > groundY - 0.68 * plotH) {
+                    ctx.lineTo(ptsMixed[i].x, groundY - 0.68 * plotH);
+                }
+            }
+            for (let i = 24; i >= 0; i--) {
+                if (ptsMixed[i].y > groundY - 0.68 * plotH) {
+                    ctx.lineTo(ptsMixed[i].x, ptsMixed[i].y);
+                }
+            }
+            ctx.closePath();
+            ctx.fill();
+
+            // 2. NIGHTTIME POLYGONS (12 to 24h)
+            // Capping Inversion (Light Blue)
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.82)';
+            ctx.beginPath();
+            for (let i = midIdx; i <= samples; i++) {
+                if (i === midIdx) ctx.moveTo(ptsCap[i].x, ptsCap[i].y);
+                else ctx.lineTo(ptsCap[i].x, ptsCap[i].y);
+            }
+            for (let i = samples; i >= midIdx; i--) {
+                ctx.lineTo(ptsRes[i].x, ptsRes[i].y);
+            }
+            ctx.closePath();
+            ctx.fill();
+
+            // Residual Layer (Green)
+            ctx.fillStyle = 'rgba(74, 222, 128, 0.82)';
+            ctx.beginPath();
+            for (let i = midIdx; i <= samples; i++) {
+                if (i === midIdx) ctx.moveTo(ptsRes[i].x, ptsRes[i].y);
+                else ctx.lineTo(ptsRes[i].x, ptsRes[i].y);
+            }
+            for (let i = samples; i >= midIdx; i--) {
+                ctx.lineTo(ptsSbl[i].x, ptsSbl[i].y);
+            }
+            ctx.closePath();
+            ctx.fill();
+
+            // Stable Boundary Layer (Dark Blue)
+            ctx.fillStyle = 'rgba(29, 78, 216, 0.92)';
+            ctx.beginPath();
+            ctx.moveTo(ptsSbl[midIdx].x, groundY);
+            for (let i = midIdx; i <= samples; i++) {
+                ctx.lineTo(ptsSbl[i].x, ptsSbl[i].y);
+            }
+            ctx.lineTo(graphRight, groundY);
+            ctx.closePath();
+            ctx.fill();
+
+            // Crisp Outlines for Diagram Readability
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.75)';
+            ctx.lineWidth = 1.5;
+            // Sunset vertical divider
+            ctx.beginPath();
+            ctx.moveTo(ptsMixed[midIdx].x, ptsEz[midIdx].y);
+            ctx.lineTo(ptsMixed[midIdx].x, groundY);
+            ctx.stroke();
+
+            // In-diagram Layer Labels
+            ctx.fillStyle = '#0f172a';
+            ctx.font = 'bold 12px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Mixed Layer', graphLeft + graphW * 0.28, groundY - plotH * 0.28);
+            ctx.fillText('Residual Layer', graphLeft + graphW * 0.75, groundY - plotH * 0.44);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText('Stable BL', graphLeft + graphW * 0.78, groundY - plotH * 0.08);
+
+            ctx.fillStyle = '#0f172a';
+            ctx.font = 'bold 10px Inter, sans-serif';
+            ctx.fillText('Entrainment Zone (E.Z.)', graphLeft + graphW * 0.28, groundY - plotH * 0.68);
+            ctx.fillText('Capping Inversion', graphLeft + graphW * 0.75, groundY - plotH * 0.68);
+
+            ctx.fillStyle = dayFactor > 0.4 ? '#0f172a' : '#e2e8f0';
+            ctx.font = '600 12px Inter, sans-serif';
+            ctx.fillText('Free Atmosphere', graphLeft + graphW * 0.5, topY + 14);
+
+            // Axes (Height z and Time)
+            const axisColor = dayFactor > 0.45 ? '#1e293b' : '#cbd5e1';
+            ctx.strokeStyle = axisColor;
+            ctx.fillStyle = axisColor;
+            ctx.lineWidth = 2;
+
+            // Y-axis
+            ctx.beginPath();
+            ctx.moveTo(graphLeft, groundY);
+            ctx.lineTo(graphLeft, topY);
+            ctx.stroke();
+            // Y-axis arrow
+            ctx.beginPath();
+            ctx.moveTo(graphLeft, topY - 4);
+            ctx.lineTo(graphLeft - 4, topY + 5);
+            ctx.lineTo(graphLeft + 4, topY + 5);
+            ctx.closePath();
+            ctx.fill();
+
+            // Y-axis label
+            ctx.save();
+            ctx.translate(graphLeft - 12, topY + plotH / 2);
+            ctx.rotate(-Math.PI / 2);
+            ctx.font = 'bold 11px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Height, z', 0, 0);
+            ctx.restore();
+
+            // Ground bar across entire canvas
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(0, groundY, width, height - groundY);
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, groundY);
+            ctx.lineTo(width, groundY);
+            ctx.stroke();
+
+            // X-axis Timeline Markers
+            ctx.fillStyle = '#cbd5e1';
+            ctx.font = '600 11px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Sunrise (Day 1)', graphLeft, groundY + 16);
+            ctx.fillText('Sunset', graphLeft + graphW * 0.5, groundY + 16);
+            ctx.fillText('Sunrise (Day 2)', graphRight - 14, groundY + 16);
+
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '10px Inter, sans-serif';
+            ctx.fillText('← Daytime (Convective) →', graphLeft + graphW * 0.25, groundY + 32);
+            ctx.fillText('← Nighttime (Radiative Cooling) →', graphLeft + graphW * 0.75, groundY + 32);
+
+            // Live Time Cursor Line on 24h Graph
+            const cursorX = graphLeft + (diurnalHour / 24) * graphW;
+            ctx.save();
+            ctx.strokeStyle = '#facc15';
+            ctx.lineWidth = 2.5;
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.moveTo(cursorX, topY);
+            ctx.lineTo(cursorX, groundY);
+            ctx.stroke();
+            ctx.restore();
+
+            // Cursor top pill badge
+            ctx.fillStyle = '#facc15';
+            ctx.beginPath();
+            ctx.roundRect(cursorX - 24, topY - 18, 48, 16, 4);
+            ctx.fill();
+            ctx.fillStyle = '#0f172a';
+            ctx.font = 'bold 10px monospace';
+            ctx.textAlign = 'center';
+            const hrs = Math.floor((6 + diurnalHour) % 24);
+            const mins = Math.floor(((6 + diurnalHour) % 1) * 60);
+            ctx.fillText(`${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}`, cursorX, topY - 6);
+        }
+
+        // =========================================================================
+        // TAB 2 LOGIC: ATMOSPHERIC STABILITY, WIND PROFILES & POLLUTANT PLUME
+        // =========================================================================
+        const plumeParticles = [];
+        const eddyParticles = [];
+
+        function initParticles() {
+            plumeParticles.length = 0;
+            eddyParticles.length = 0;
+            for (let i = 0; i < 45; i++) {
+                eddyParticles.push({
+                    x: Math.random(),
+                    y: Math.random(),
+                    phase: Math.random() * Math.PI * 2,
+                    size: 10 + Math.random() * 14
+                });
+            }
+        }
+        initParticles();
+
+        function setStabilityRegime(regime) {
+            stabilityRegime = regime;
+            if (regime === 'unstable') {
+                heatFlux = 0.85;
+                windSpeed = 0.55;
+            } else if (regime === 'neutral') {
+                heatFlux = 0.0;
+                windSpeed = 0.85;
+            } else {
+                heatFlux = -0.85;
+                windSpeed = 0.35;
+            }
+            document.getElementById('slider-heatflux').value = heatFlux;
+            document.getElementById('slider-windspeed').value = windSpeed;
+            updateStabilityUI();
+        }
+
+        function onCustomPhysicsChange() {
+            heatFlux = parseFloat(document.getElementById('slider-heatflux').value);
+            windSpeed = parseFloat(document.getElementById('slider-windspeed').value);
+            if (heatFlux > 0.25) stabilityRegime = 'unstable';
+            else if (heatFlux < -0.25) stabilityRegime = 'stable';
+            else stabilityRegime = 'neutral';
+            updateStabilityUI();
+        }
+
+        function updateStabilityUI() {
+            // Update preset button styles
+            const btnU = document.getElementById('btn-regime-unstable');
+            const btnN = document.getElementById('btn-regime-neutral');
+            const btnS = document.getElementById('btn-regime-stable');
+
+            const inactiveClass = 'flex-1 sm:flex-none px-4 py-2 rounded-xl text-sm font-semibold border border-slate-700 bg-slate-800/60 text-slate-300 hover:text-white transition';
+            btnU.className = stabilityRegime === 'unstable'
+                ? 'flex-1 sm:flex-none px-4 py-2 rounded-xl text-sm font-semibold border transition bg-rose-500/20 border-rose-500 text-rose-300 shadow-lg shadow-rose-500/10'
+                : inactiveClass;
+            btnN.className = stabilityRegime === 'neutral'
+                ? 'flex-1 sm:flex-none px-4 py-2 rounded-xl text-sm font-semibold border transition bg-sky-500/20 border-sky-500 text-sky-300 shadow-lg shadow-sky-500/10'
+                : inactiveClass;
+            btnS.className = stabilityRegime === 'stable'
+                ? 'flex-1 sm:flex-none px-4 py-2 rounded-xl text-sm font-semibold border transition bg-indigo-500/20 border-indigo-500 text-indigo-300 shadow-lg shadow-indigo-500/10'
+                : inactiveClass;
+
+            // Slider readouts
+            const hfLabel = document.getElementById('label-heatflux');
+            if (heatFlux > 0.4) { hfLabel.textContent = 'Strong Heating'; hfLabel.className = 'font-mono text-amber-400 font-semibold'; }
+            else if (heatFlux > 0.1) { hfLabel.textContent = 'Weak Heating'; hfLabel.className = 'font-mono text-amber-300 font-semibold'; }
+            else if (heatFlux < -0.4) { hfLabel.textContent = 'Strong Cooling'; hfLabel.className = 'font-mono text-blue-400 font-semibold'; }
+            else if (heatFlux < -0.1) { hfLabel.textContent = 'Weak Cooling'; hfLabel.className = 'font-mono text-blue-300 font-semibold'; }
+            else { hfLabel.textContent = 'Zero (Neutral)'; hfLabel.className = 'font-mono text-slate-300 font-semibold'; }
+
+            const wsLabel = document.getElementById('label-windspeed');
+            if (windSpeed > 0.7) wsLabel.textContent = 'Strong Wind';
+            else if (windSpeed > 0.4) wsLabel.textContent = 'Moderate';
+            else wsLabel.textContent = 'Light Wind';
+
+            // Update badge & explanation cards
+            const badge = document.getElementById('plume-type-badge');
+            const cWeather = document.getElementById('card-weather');
+            const cWind = document.getElementById('card-wind');
+            const cDisp = document.getElementById('card-dispersion');
+
+            if (stabilityRegime === 'unstable') {
+                badge.textContent = 'Looping Plume (Vigorous Mixing)';
+                badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30';
+                cWeather.innerHTML = '<strong>Sunny Days &amp; Light Winds:</strong> Incoming shortwave radiation warms the ground faster than the air above, generating buoyant rising thermals and a superadiabatic lapse rate.';
+                cWind.innerHTML = '<strong>Uniform Wind Profile:</strong> Intense convective turbulence transfers momentum rapidly up and down, making wind speed nearly constant with height (steep curve) above the surface layer.';
+                cDisp.innerHTML = '<strong>Rapid &amp; Deep Dispersion:</strong> Pollutants dilute rapidly across a deep mixed layer. Large eddies cause a <strong>looping plume</strong> that occasionally brings brief puffs down to the ground.';
+            } else if (stabilityRegime === 'neutral') {
+                badge.textContent = 'Coning Plume (Mechanical Mixing)';
+                badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30';
+                cWeather.innerHTML = '<strong>Overcast Skies or Strong Winds:</strong> Cloud cover blocks both solar heating and radiative cooling. Turbulence is driven purely by mechanical wind shear over rough terrain.';
+                cWind.innerHTML = '<strong>Logarithmic Wind Profile:</strong> Moderate mechanical mixing produces the classic logarithmic profile where wind speed increases smoothly with height as surface friction fades.';
+                cDisp.innerHTML = '<strong>Steady Symmetrical Spread:</strong> Pollutants disperse evenly in both vertical and horizontal directions, forming a classic <strong>coning plume</strong> with predictable downwind dilution.';
+            } else {
+                badge.textContent = 'Fanning Plume (Trapped Pollution)';
+                badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30';
+                cWeather.innerHTML = '<strong>Clear, Calm Nights:</strong> Outgoing longwave radiation chills the ground rapidly. Cold, dense air pools near the surface beneath warmer air aloft, forming a <strong>temperature inversion</strong>.';
+                cWind.innerHTML = '<strong>Strong Wind Shear:</strong> Vertical mixing is suppressed. Friction slows air near the ground while air aloft slides smoothly over it, causing wind speed to increase sharply with height.';
+                cDisp.innerHTML = '<strong>Trapped &amp; Concentrated:</strong> Buoyancy suppresses vertical motion. Emissions cannot rise and spread into a thin, flat <strong>fanning plume</strong>, causing severe ground-level smog buildup.';
+            }
+        }
+
+        // Compute normalized wind speed M(z) for height normZ in [0, 1] matching user's reference diagram
+        function computeWindProfile(normZ, hf, ws) {
+            if (normZ <= 0.005) return 0;
+            // Base neutral logarithmic profile
+            const z0 = 0.015;
+            const logFactor = Math.log(normZ / z0) / Math.log(1 / z0);
+            // Stability modification (Monin-Obukhov similarity approximation):
+            // Unstable (hf > 0): steeper near surface, uniform aloft
+            // Stable (hf < 0): sluggish near surface, rapid linear-like shear aloft (crosses neutral curve around z=0.45)
+            const stabilityShift = hf * 0.28 * Math.sin(normZ * Math.PI * 1.35);
+            const rawM = logFactor + stabilityShift;
+            return Math.max(0, Math.min(1.15, rawM * (0.45 + ws * 0.65)));
+        }
+
+        // Render Smokestack Plume & Turbulence Canvas
+        function renderStabilityCanvas() {
+            const c = canvases.stability;
+            if (!c) return;
+            const { ctx, width, height } = c;
+            ctx.clearRect(0, 0, width, height);
+
+            const groundY = height - 38;
+            const skyH = groundY;
+
+            // Sky background tinted by regime
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+            if (heatFlux > 0.25) {
+                skyGrad.addColorStop(0, '#0c4a6e');
+                skyGrad.addColorStop(1, '#38bdf8');
+            } else if (heatFlux < -0.25) {
+                skyGrad.addColorStop(0, '#090d1f');
+                skyGrad.addColorStop(1, '#1e293b');
+            } else {
+                skyGrad.addColorStop(0, '#1e293b');
+                skyGrad.addColorStop(1, '#475569');
+            }
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, width, groundY);
+
+            // Radiation & Sky Icons in upper right
+            if (heatFlux > 0.25) {
+                // Sun + SW & LW arrows
+                ctx.fillStyle = '#fde047';
+                ctx.beginPath();
+                ctx.arc(width - 48, 36, 14, 0, Math.PI * 2);
+                ctx.fill();
+                drawWavyArrow(ctx, width - 62, 54, width - 92, groundY - 8, '#facc15', 4, 4, animTime * 6, 'SW');
+                drawWavyArrow(ctx, width - 35, groundY - 6, width - 35, 65, '#fb7185', 3.5, 4, animTime * 4, 'LW');
+            } else if (heatFlux < -0.25) {
+                // Moon + Outgoing LW arrow + Cold Inversion tint near ground
+                ctx.fillStyle = '#e2e8f0';
+                ctx.beginPath();
+                ctx.arc(width - 48, 36, 11, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#090d1f';
+                ctx.beginPath();
+                ctx.arc(width - 43, 33, 9, 0, Math.PI * 2);
+                ctx.fill();
+
+                drawWavyArrow(ctx, width - 48, groundY - 6, width - 48, 65, '#fb7185', 4, 4, animTime * 4.5, 'LW Cooling');
+
+                // Cold Stable Layer shading near ground
+                const invGrad = ctx.createLinearGradient(0, groundY - skyH * 0.35, 0, groundY);
+                invGrad.addColorStop(0, 'rgba(30, 58, 138, 0)');
+                invGrad.addColorStop(1, 'rgba(30, 64, 175, 0.55)');
+                ctx.fillStyle = invGrad;
+                ctx.fillRect(0, groundY - skyH * 0.35, width, skyH * 0.35);
+            } else {
+                // Overcast cloud layer
+                ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
+                ctx.fillRect(0, 0, width, 42);
+                ctx.fillStyle = '#cbd5e1';
+                ctx.font = '600 11px Inter, sans-serif';
+                ctx.textAlign = 'right';
+                ctx.fillText('Overcast / Strong Mechanical Shear', width - 16, 26);
+            }
+
+            // Background Eddy / Turbulence Indicators
+            const eddyIntensity = Math.max(0.08, (heatFlux + 1.15) * 0.55 + windSpeed * 0.25);
+            eddyParticles.forEach(p => {
+                p.x += (0.0015 + windSpeed * 0.004);
+                if (p.x > 1.05) p.x = -0.05;
+                const px = p.x * width;
+                const py = 45 + p.y * (skyH - 65);
+
+                ctx.save();
+                ctx.translate(px, py);
+                if (heatFlux > 0.2) {
+                    // Swirling circular eddies for unstable
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, p.size * eddyIntensity, animTime * 3 + p.phase, animTime * 3 + p.phase + Math.PI * 1.4);
+                    ctx.stroke();
+                } else if (heatFlux < -0.2) {
+                    // Flat horizontal laminar streaks for stable
+                    ctx.strokeStyle = 'rgba(147, 197, 253, 0.22)';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.moveTo(-14, 0);
+                    ctx.lineTo(14, 0);
+                    ctx.stroke();
+                } else {
+                    // Medium eddies for neutral
+                    ctx.strokeStyle = 'rgba(226, 232, 240, 0.2)';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, p.size * 0.55, animTime * 2 + p.phase, animTime * 2 + p.phase + Math.PI);
+                    ctx.stroke();
+                }
+                ctx.restore();
+            });
+
+            // Smokestack Structure on Left
+            const stackX = 56;
+            const stackTopY = groundY - skyH * 0.26;
+            ctx.fillStyle = '#334155';
+            ctx.beginPath();
+            ctx.moveTo(stackX - 13, groundY);
+            ctx.lineTo(stackX - 8, stackTopY);
+            ctx.lineTo(stackX + 8, stackTopY);
+            ctx.lineTo(stackX + 13, groundY);
+            ctx.closePath();
+            ctx.fill();
+            // Red/white warning stripes at top
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(stackX - 8.5, stackTopY, 17, 8);
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillRect(stackX - 9, stackTopY + 8, 18, 7);
+
+            // Spawn new plume particles
+            const normStackZ = (groundY - stackTopY) / skyH;
+            const windAtStack = computeWindProfile(normStackZ, heatFlux, windSpeed);
+            plumeParticles.push({
+                x: stackX + 4,
+                y: stackTopY - 2,
+                age: 0,
+                phase: animTime * 3.2,
+                vx: 1.4 + windAtStack * 3.2
+            });
+
+            // Update and Render Plume Particles
+            for (let i = plumeParticles.length - 1; i >= 0; i--) {
+                const pt = plumeParticles[i];
+                pt.age += 0.016;
+                const dist = pt.x - stackX;
+
+                // Vertical motion depends strongly on stability regime:
+                let verticalOffset = 0;
+                let radius = 7;
+
+                if (heatFlux > 0.25) {
+                    // UNSTABLE: Looping wave + rapid vertical expansion
+                    const waveAmp = Math.min(skyH * 0.34, dist * 0.22 * heatFlux);
+                    verticalOffset = Math.sin(dist * 0.028 - pt.phase) * waveAmp - dist * 0.06;
+                    radius = 7 + dist * 0.11 * (0.6 + heatFlux * 0.5);
+                } else if (heatFlux < -0.25) {
+                    // STABLE: Suppressed vertical spread (thin, flat fanning plume)
+                    verticalOffset = Math.sin(dist * 0.015 - pt.phase) * 3;
+                    radius = 6 + dist * 0.014;
+                } else {
+                    // NEUTRAL: Symmetrical cone expansion
+                    verticalOffset = Math.sin(dist * 0.02 - pt.phase) * 6;
+                    radius = 7 + dist * 0.055;
+                }
+
+                pt.x += pt.vx;
+                const drawY = Math.min(groundY - 4, Math.max(18, pt.y + verticalOffset));
+
+                // Opacity fades faster when diluted (unstable) and stays dense when trapped (stable)
+                const dilutionRate = heatFlux > 0.25 ? 0.0022 : (heatFlux < -0.25 ? 0.0007 : 0.0014);
+                const alpha = Math.max(0, 0.55 - dist * dilutionRate);
+
+                if (pt.x > width + 30 || alpha <= 0.01) {
+                    plumeParticles.splice(i, 1);
+                    continue;
+                }
+
+                // Draw smoke puff
+                const grad = ctx.createRadialGradient(pt.x, drawY, 1, pt.x, drawY, radius);
+                if (heatFlux < -0.25) {
+                    // Darker concentrated smog color in stable regime
+                    grad.addColorStop(0, `rgba(251, 191, 36, ${alpha * 0.9})`);
+                    grad.addColorStop(1, 'rgba(148, 163, 184, 0)');
+                } else {
+                    grad.addColorStop(0, `rgba(226, 232, 240, ${alpha})`);
+                    grad.addColorStop(1, 'rgba(148, 163, 184, 0)');
+                }
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(pt.x, drawY, radius, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Ground Surface
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(0, groundY, width, height - groundY);
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, groundY);
+            ctx.lineTo(width, groundY);
+            ctx.stroke();
+
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '600 11px Inter, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText('Ground Surface (z = 0)', 14, groundY + 22);
+        }
+
+        // Render Wind Speed Profile Graph (z vs M) matching user's diagram
+        function renderWindProfileCanvas() {
+            const c = canvases.windProfile;
+            if (!c) return;
+            const { ctx, width, height } = c;
+            ctx.clearRect(0, 0, width, height);
+
+            const padL = 42;
+            const padR = 24;
+            const padT = 18;
+            const padB = 28;
+            const plotW = width - padL - padR;
+            const plotH = height - padT - padB;
+
+            // Grid lines
+            ctx.strokeStyle = 'rgba(51, 65, 85, 0.5)';
+            ctx.lineWidth = 1;
+            for (let i = 1; i <= 4; i++) {
+                const gy = padT + (i / 4) * plotH;
+                ctx.beginPath();
+                ctx.moveTo(padL, gy);
+                ctx.lineTo(padL + plotW, gy);
+                ctx.stroke();
+            }
+
+            // Reference Neutral Curve (Dashed Gray) for comparison
+            ctx.save();
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            for (let i = 0; i <= 40; i++) {
+                const nz = i / 40;
+                const m = computeWindProfile(nz, 0, windSpeed);
+                const x = padL + m * plotW * 0.85;
+                const y = padT + (1 - nz) * plotH;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+            ctx.restore();
+
+            // Active Wind Speed Curve
+            const curveColor = heatFlux > 0.25 ? '#fb7185' : (heatFlux < -0.25 ? '#818cf8' : '#38bdf8');
+            ctx.strokeStyle = curveColor;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            for (let i = 0; i <= 50; i++) {
+                const nz = i / 50;
+                const m = computeWindProfile(nz, heatFlux, windSpeed);
+                const x = padL + m * plotW * 0.85;
+                const y = padT + (1 - nz) * plotH;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            // Horizontal Wind Vectors at 4 heights
+            const heights = [0.2, 0.45, 0.7, 0.92];
+            heights.forEach(nz => {
+                const m = computeWindProfile(nz, heatFlux, windSpeed);
+                const xEnd = padL + m * plotW * 0.85;
+                const y = padT + (1 - nz) * plotH;
+                if (xEnd > padL + 8) {
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.moveTo(padL, y);
+                    ctx.lineTo(xEnd - 5, y);
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.moveTo(xEnd, y);
+                    ctx.lineTo(xEnd - 6, y - 3);
+                    ctx.lineTo(xEnd - 6, y + 3);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+            });
+
+            // Axes
+            ctx.strokeStyle = '#94a3b8';
+            ctx.fillStyle = '#94a3b8';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(padL, padT);
+            ctx.lineTo(padL, padT + plotH);
+            ctx.lineTo(padL + plotW, padT + plotH);
+            ctx.stroke();
+
+            // Labels
+            ctx.font = '600 10px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Wind Speed, M →', padL + plotW / 2, height - 8);
+
+            ctx.save();
+            ctx.translate(14, padT + plotH / 2);
+            ctx.rotate(-Math.PI / 2);
+            ctx.fillText('Height, z', 0, 0);
+            ctx.restore();
+
+            ctx.fillStyle = curveColor;
+            ctx.font = 'bold 10px Inter, sans-serif';
+            ctx.textAlign = 'right';
+            const regimeLabel = heatFlux > 0.25 ? 'Unstable (Uniform Aloft)' : (heatFlux < -0.25 ? 'Stable (Strong Shear)' : 'Neutral (Logarithmic)');
+            ctx.fillText(regimeLabel, width - 16, padT + 12);
+        }
+
+        // Render Vertical Temperature Profile Graph (z vs T)
+        function renderTempProfileCanvas() {
+            const c = canvases.tempProfile;
+            if (!c) return;
+            const { ctx, width, height } = c;
+            ctx.clearRect(0, 0, width, height);
+
+            const padL = 42;
+            const padR = 24;
+            const padT = 18;
+            const padB = 28;
+            const plotW = width - padL - padR;
+            const plotH = height - padT - padB;
+
+            // Grid lines
+            ctx.strokeStyle = 'rgba(51, 65, 85, 0.5)';
+            ctx.lineWidth = 1;
+            for (let i = 1; i <= 4; i++) {
+                const gy = padT + (i / 4) * plotH;
+                ctx.beginPath();
+                ctx.moveTo(padL, gy);
+                ctx.lineTo(padL + plotW, gy);
+                ctx.stroke();
+            }
+
+            // Reference Dry Adiabatic Lapse Rate (Dashed Line sloping up-left: T decreases at 9.8°C/km)
+            const baseTempX = padL + plotW * 0.55;
+            ctx.save();
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(baseTempX, padT + plotH);
+            ctx.lineTo(baseTempX - plotW * 0.28, padT);
+            ctx.stroke();
+            ctx.restore();
+
+            // Environmental Temperature Profile Curve
+            const curveColor = heatFlux > 0.25 ? '#fbbf24' : (heatFlux < -0.25 ? '#60a5fa' : '#34d399');
+            ctx.strokeStyle = curveColor;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            for (let i = 0; i <= 50; i++) {
+                const nz = i / 50;
+                const adiabaticX = baseTempX - nz * plotW * 0.28;
+                // Surface heating bends bottom right (warmer near surface -> superadiabatic)
+                // Surface cooling bends bottom left (colder near surface -> temperature inversion!)
+                const surfaceEffect = heatFlux * plotW * 0.26 * Math.exp(-nz * 4.5);
+                const x = adiabaticX + surfaceEffect;
+                const y = padT + (1 - nz) * plotH;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            // Axes
+            ctx.strokeStyle = '#94a3b8';
+            ctx.fillStyle = '#94a3b8';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(padL, padT);
+            ctx.lineTo(padL, padT + plotH);
+            ctx.lineTo(padL + plotW, padT + plotH);
+            ctx.stroke();
+
+            // Labels
+            ctx.font = '600 10px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Temperature, T →', padL + plotW / 2, height - 8);
+
+            ctx.save();
+            ctx.translate(14, padT + plotH / 2);
+            ctx.rotate(-Math.PI / 2);
+            ctx.fillText('Height, z', 0, 0);
+            ctx.restore();
+
+            ctx.fillStyle = curveColor;
+            ctx.font = 'bold 10px Inter, sans-serif';
+            ctx.textAlign = 'right';
+            const tempLabel = heatFlux > 0.25 ? 'Superadiabatic (Warm Surface)' : (heatFlux < -0.25 ? 'Surface Inversion (T increases w/ z)' : 'Adiabatic Lapse Rate');
+            ctx.fillText(tempLabel, width - 16, padT + 12);
+        }
+
+        // =========================================================================
+        // MAIN 60FPS ANIMATION LOOP
+        // =========================================================================
+        let lastFrameTime = performance.now();
+
+        function animate(now) {
+            const dt = (now - lastFrameTime) / 1000;
+            lastFrameTime = now;
+            animTime += dt;
+
+            if (activeTab === 'diurnal') {
+                if (isDiurnalPlaying) {
+                    diurnalHour += dt * 1.1; // 1.1 simulated hours per real second (~22s full 24h cycle)
+                    if (diurnalHour > 24) diurnalHour = 0;
+                    document.getElementById('diurnal-slider').value = diurnalHour;
+                    updateDiurnalUI();
+                }
+                renderDiurnalCanvas();
+            } else {
+                renderStabilityCanvas();
+                renderWindProfileCanvas();
+                renderTempProfileCanvas();
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        // Initialize on window load
+        window.onload = function () {
+            resizeAllCanvases();
+            // Set initial button state to Playing
+            isDiurnalPlaying = false;
+            toggleDiurnalPlay();
+            updateDiurnalUI();
+            updateStabilityUI();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>

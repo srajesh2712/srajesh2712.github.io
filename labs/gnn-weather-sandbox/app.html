@@ -1,0 +1,1475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hand-Made GNN Sandbox: Ireland Weather Network</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            notebook: '#f8fafc',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Subtle academic notebook dot/grid background */
+    .notebook-bg {
+      background-color: #f8fafc;
+      background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    /* Clean mathematical square brackets for matrices and column vectors */
+    .math-bracket {
+      position: relative;
+      padding: 6px 12px;
+      display: inline-flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .math-bracket::before,
+    .math-bracket::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 7px;
+      border-color: #334155;
+      border-style: solid;
+    }
+    .math-bracket::before {
+      left: 0;
+      border-width: 2px 0 2px 2px;
+      border-radius: 3px 0 0 3px;
+    }
+    .math-bracket::after {
+      right: 0;
+      border-width: 2px 2px 2px 0;
+      border-radius: 0 3px 3px 0;
+    }
+
+    /* Animated pulse along SVG edge */
+    @keyframes pulseFlow {
+      0% { stroke-dashoffset: 36; }
+      100% { stroke-dashoffset: 0; }
+    }
+    .edge-flow-active {
+      stroke-dasharray: 6 6;
+      animation: pulseFlow 1.2s linear infinite;
+    }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="notebook-bg text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- Top Header Bar -->
+  <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center font-mono font-bold text-sm shadow-sm">
+          GNN
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+            Hand-Made GNN Sandbox: Ireland Weather Network
+          </h1>
+          <p class="text-xs text-slate-500">
+            Interactive Message Passing (<span class="font-mono">ψ</span>), Aggregation (<span class="font-mono">⊕</span>), Update (<span class="font-mono">φ</span>) &amp; Equivariance Lab
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <!-- Channel Legend -->
+        <div class="hidden md:flex items-center gap-3 text-xs bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200">
+          <span class="flex items-center gap-1.5 font-medium text-amber-700">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Temp (°C) / Dist
+          </span>
+          <span class="text-slate-300">|</span>
+          <span class="flex items-center gap-1.5 font-medium text-indigo-700">
+            <span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span> Pressure (hPa)
+          </span>
+        </div>
+
+        <!-- Quiz / Practice Mode Toggle -->
+        <button id="toggleQuizBtn" onclick="toggleQuizMode()"
+          class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 border shadow-xs bg-white text-slate-700 border-slate-300 hover:bg-slate-50">
+          <span id="quizDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span id="quizBtnLabel">Practice / Quiz Mode: OFF</span>
+        </button>
+
+        <!-- Reset Defaults Button -->
+        <button onclick="resetNetwork()"
+          class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition">
+          Reset Values
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Responsive Two-Column Layout -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+    <!-- LEFT PANEL (5 cols on lg): Interactive Spatial Graph & Node/Edge Parameter Inspector -->
+    <section class="lg:col-span-5 flex flex-col gap-4">
+
+      <!-- Spatial Graph Visualizer Card -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">1. Spatial Weather Station Graph</h2>
+            <p class="text-xs text-slate-500">Click any station to set it as target node <span class="font-mono font-semibold text-slate-700">u</span></p>
+          </div>
+          <span id="targetBadge" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-mono font-semibold">
+            Target u = A (Athlone)
+          </span>
+        </div>
+
+        <!-- Interactive SVG Graph Canvas -->
+        <div class="p-3 bg-white relative">
+          <svg id="graphSvg" viewBox="0 0 420 330" class="w-full h-auto select-none rounded-xl bg-slate-50/50 border border-slate-100">
+            <defs>
+              <marker id="arrowEmerald" viewBox="0 0 10 10" refX="26" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981" />
+              </marker>
+              <marker id="arrowAmber" viewBox="0 0 10 10" refX="26" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
+              </marker>
+            </defs>
+
+            <!-- Layer 2 Hop Halo (shown when Layer 2 is active) -->
+            <g id="svgLayer2Halos"></g>
+
+            <!-- Edges Layer -->
+            <g id="svgEdges"></g>
+
+            <!-- Animated Message Pulses Layer -->
+            <g id="svgPulses"></g>
+
+            <!-- Nodes Layer -->
+            <g id="svgNodes"></g>
+          </svg>
+
+          <!-- Legend underneath SVG -->
+          <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 px-1">
+            <div class="flex items-center gap-3">
+              <span class="flex items-center gap-1">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span> Target <span class="font-mono">u</span>
+              </span>
+              <span class="flex items-center gap-1">
+                <span class="w-2.5 h-2.5 rounded-full bg-sky-500 inline-block"></span> Neighbor <span class="font-mono">v ∈ N_u</span>
+              </span>
+              <span id="twoHopLegend" class="hidden items-center gap-1 text-purple-600 font-medium">
+                <span class="w-2.5 h-2.5 rounded-full bg-purple-500 inline-block"></span> 2-Hop Node
+              </span>
+            </div>
+            <button onclick="triggerPulseAnimation()" class="text-emerald-700 hover:text-emerald-800 font-semibold flex items-center gap-1 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 transition">
+              <span>▶ Send Pulse</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Node & Edge Live Editor Card -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">2. Station Features &amp; Edge Distances</h3>
+            <p class="text-xs text-slate-500">Edit <span class="font-mono">x_u = [Temp, Pressure]</span> or distances (×100 km)</p>
+          </div>
+        </div>
+
+        <!-- Station Feature Sliders/Inputs -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-4" id="nodeControlsGrid">
+          <!-- Populated dynamically -->
+        </div>
+
+        <!-- Edge Distance Controls -->
+        <div class="border-t border-slate-100 pt-3">
+          <div class="text-xs font-semibold text-slate-700 mb-2 flex items-center justify-between">
+            <span>Edge Distances <span class="font-mono text-slate-500">e_vu</span> (hundreds of km)</span>
+            <span class="text-[11px] font-normal text-slate-400">1.5 = 150 km</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2" id="edgeControlsGrid">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT PANEL (7 cols on lg): Step-by-Step Interactive Matrix Math Workspace -->
+    <section class="lg:col-span-7 flex flex-col gap-4">
+
+      <!-- Module Navigation Tabs -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-1.5 grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+        <button onclick="switchTab('msg')" id="tab-msg"
+          class="tab-btn px-3 py-2.5 rounded-xl text-xs font-semibold transition text-left sm:text-center flex flex-col items-center justify-center gap-0.5 bg-slate-900 text-white shadow-xs">
+          <span class="font-mono text-[11px] opacity-80">Step 1 · ψ</span>
+          <span>Message Passing</span>
+        </button>
+        <button onclick="switchTab('agg')" id="tab-agg"
+          class="tab-btn px-3 py-2.5 rounded-xl text-xs font-semibold transition text-left sm:text-center flex flex-col items-center justify-center gap-0.5 text-slate-600 hover:bg-slate-100">
+          <span class="font-mono text-[11px] opacity-80">Step 2 · ⊕</span>
+          <span>Aggregation</span>
+        </button>
+        <button onclick="switchTab('upd')" id="tab-upd"
+          class="tab-btn px-3 py-2.5 rounded-xl text-xs font-semibold transition text-left sm:text-center flex flex-col items-center justify-center gap-0.5 text-slate-600 hover:bg-slate-100">
+          <span class="font-mono text-[11px] opacity-80">Step 3 · φ</span>
+          <span>State Update</span>
+        </button>
+        <button onclick="switchTab('eqv')" id="tab-eqv"
+          class="tab-btn px-3 py-2.5 rounded-xl text-xs font-semibold transition text-left sm:text-center flex flex-col items-center justify-center gap-0.5 text-slate-600 hover:bg-slate-100">
+          <span class="font-mono text-[11px] opacity-80">Concept · f(PX)</span>
+          <span>Equivariance Lab</span>
+        </button>
+      </div>
+
+      <!-- Dynamic Workspace Container -->
+      <div id="workspaceContent" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6">
+        <!-- Rendered dynamically by JS -->
+      </div>
+
+    </section>
+  </main>
+
+  <!-- Toast / Status Notification Box (No alert()) -->
+  <div id="toastBox" class="fixed bottom-4 right-4 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+    <div id="toastInner" class="bg-slate-900 text-white text-xs sm:text-sm font-medium px-4 py-3 rounded-xl shadow-lg border border-slate-700 flex items-center gap-2">
+      <span id="toastText"></span>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * HAND-MADE GNN SANDBOX: STATE & MATHEMATICAL ENGINE
+     * ============================================================================
+     */
+
+    // Default initial state matching the Ireland Weather Network problem
+    const DEFAULT_NODES = {
+      A: { id: 'A', name: 'Athlone', temp: 12, pressure: 1010, x: 115, y: 265 },
+      B: { id: 'B', name: 'Belfast', temp: 10, pressure: 1005, x: 115, y: 65 },
+      C: { id: 'C', name: 'Cork',    temp: 14, pressure: 1012, x: 305, y: 265 },
+      D: { id: 'D', name: 'Dublin',  temp: 11, pressure: 1008, x: 305, y: 65 }
+    };
+
+    // Undirected spatial edges (distance in hundreds of km)
+    const DEFAULT_EDGES = [
+      { id: 'BA', u: 'B', v: 'A', dist: 1.5, label: 'e_BA' },
+      { id: 'CA', u: 'C', v: 'A', dist: 2.0, label: 'e_CA' },
+      { id: 'DB', u: 'D', v: 'B', dist: 1.6, label: 'e_DB' },
+      { id: 'CB', u: 'C', v: 'B', dist: 3.2, label: 'e_CB' },
+      { id: 'DC', u: 'D', v: 'C', dist: 2.2, label: 'e_DC' }
+    ];
+
+    // Fixed weight matrices & biases from the problem specification
+    // W_msg: 2x5 matrix mapping [T_u, P_u, T_v, P_v, e_vu]^T -> 2x1 message
+    const W_MSG = [
+      [-0.1,  0.00, 0.1,  0.00, -1.0],
+      [ 0.0,  0.01, 0.0, -0.01,  0.0]
+    ];
+    const B_MSG = [0, 0];
+
+    // W_upd: 2x4 matrix mapping [T_u, P_u, m_u0, m_u1]^T -> 2x1 updated state h_u
+    const W_UPD = [
+      [1, 0.00, 1, 0],
+      [0, 0.01, 0, 1]
+    ];
+    const B_UPD = [0, 0.5];
+
+    // Application Reactive State
+    let state = {
+      nodes: JSON.parse(JSON.stringify(DEFAULT_NODES)),
+      edges: JSON.parse(JSON.stringify(DEFAULT_EDGES)),
+      targetNode: 'A',         // Target receiver u
+      selectedSender: 'B',     // Active sender v for Tab 1 inspection
+      activeTab: 'msg',        // 'msg' | 'agg' | 'upd' | 'eqv'
+      quizMode: false,         // Blank out outputs for self-testing
+      neighborOrder: [],       // Current ordering of neighbors of targetNode for Tab 2
+      aggOperator: 'sum',      // 'sum' | 'mean'
+      layerStep: 1,            // 1 or 2 (multi-hop demo in Tab 3)
+      eqvOrder: ['A', 'B', 'C', 'D'], // Permutation order for Tab 4
+      quizInputs: {},          // Stores user typed answers in quiz mode
+      quizResults: {}          // Stores validation status ('correct' | 'incorrect')
+    };
+
+    /**
+     * Helper: Format numbers cleanly without floating point noise (e.g. -1.7000000000000002 -> -1.7)
+     */
+    function fmt(num) {
+      if (Math.abs(num) < 1e-10) return '0';
+      return Number(num.toFixed(4)).toString();
+    }
+
+    /**
+     * Show non-blocking notification toast
+     */
+    let toastTimer = null;
+    function showToast(msg, type = 'info') {
+      const box = document.getElementById('toastBox');
+      const inner = document.getElementById('toastInner');
+      const text = document.getElementById('toastText');
+      text.textContent = msg;
+
+      inner.className = 'text-xs sm:text-sm font-medium px-4 py-3 rounded-xl shadow-lg border flex items-center gap-2 ' +
+        (type === 'success'
+          ? 'bg-emerald-900 text-emerald-50 border-emerald-700'
+          : type === 'error'
+          ? 'bg-rose-900 text-rose-50 border-rose-700'
+          : 'bg-slate-900 text-white border-slate-700');
+
+      box.classList.remove('translate-y-20', 'opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        box.classList.add('translate-y-20', 'opacity-0');
+      }, 2800);
+    }
+
+    /**
+     * Graph Topology Helpers
+     */
+    function getNeighbors(nodeId) {
+      const neighbors = [];
+      state.edges.forEach(e => {
+        if (e.u === nodeId) neighbors.push({ id: e.v, dist: e.dist, edgeId: e.id });
+        else if (e.v === nodeId) neighbors.push({ id: e.u, dist: e.dist, edgeId: e.id });
+      });
+      return neighbors;
+    }
+
+    function getEdgeBetween(u, v) {
+      return state.edges.find(e => (e.u === u && e.v === v) || (e.u === v && e.v === u));
+    }
+
+    /**
+     * Core GNN Math Engine
+     */
+    // Compute pairwise message \psi_{v -> u} given node states map and edge distance
+    function computeMessage(uId, vId, nodeStatesMap) {
+      const u = nodeStatesMap[uId];
+      const v = nodeStatesMap[vId];
+      const edge = getEdgeBetween(uId, vId);
+      const dist = edge ? edge.dist : 0;
+
+      // Concatenated 5x1 column vector z = [x_u, x_v, e_vu]^T
+      const z = [u.f0, u.f1, v.f0, v.f1, dist];
+
+      const out0 = W_MSG[0].reduce((acc, w, idx) => acc + w * z[idx], 0) + B_MSG[0];
+      const out1 = W_MSG[1].reduce((acc, w, idx) => acc + w * z[idx], 0) + B_MSG[1];
+
+      return {
+        z,
+        dist,
+        vec: [out0, out1]
+      };
+    }
+
+    // Run 1 full GNN layer across all 4 nodes simultaneously
+    function runGnnLayer(inputStatesMap, aggOp = 'sum') {
+      const nextStates = {};
+      const details = {};
+
+      Object.keys(inputStatesMap).forEach(uId => {
+        const neighbors = getNeighbors(uId);
+        const msgs = neighbors.map(n => ({
+          from: n.id,
+          dist: n.dist,
+          ...computeMessage(uId, n.id, inputStatesMap)
+        }));
+
+        let agg = [0, 0];
+        if (msgs.length > 0) {
+          agg[0] = msgs.reduce((s, m) => s + m.vec[0], 0);
+          agg[1] = msgs.reduce((s, m) => s + m.vec[1], 0);
+          if (aggOp === 'mean') {
+            agg[0] /= msgs.length;
+            agg[1] /= msgs.length;
+          }
+        }
+
+        const uState = inputStatesMap[uId];
+        // Concatenated 4x1 vector [x_u, m_u]^T
+        const updIn = [uState.f0, uState.f1, agg[0], agg[1]];
+        const h0 = W_UPD[0].reduce((acc, w, idx) => acc + w * updIn[idx], 0) + B_UPD[0];
+        const h1 = W_UPD[1].reduce((acc, w, idx) => acc + w * updIn[idx], 0) + B_UPD[1];
+
+        nextStates[uId] = { f0: h0, f1: h1 };
+        details[uId] = {
+          neighbors,
+          msgs,
+          agg,
+          updIn,
+          h: [h0, h1]
+        };
+      });
+
+      return { nextStates, details };
+    }
+
+    // Helper to extract initial feature map { A: {f0: temp, f1: pressure}, ... }
+    function getInitialFeatureMap() {
+      const map = {};
+      Object.values(state.nodes).forEach(n => {
+        map[n.id] = { f0: n.temp, f1: n.pressure };
+      });
+      return map;
+    }
+
+    /**
+     * Sync neighborOrder array whenever targetNode changes
+     */
+    function syncTargetNeighbors() {
+      const nbrs = getNeighbors(state.targetNode).map(n => n.id);
+      state.neighborOrder = [...nbrs];
+      if (!nbrs.includes(state.selectedSender)) {
+        state.selectedSender = nbrs[0];
+      }
+    }
+
+    /**
+     * ============================================================================
+     * RENDERING: SVG SPATIAL GRAPH & PARAMETER CONTROLS
+     * ============================================================================
+     */
+    function renderGraph() {
+      const svgEdges = document.getElementById('svgEdges');
+      const svgNodes = document.getElementById('svgNodes');
+      const svgHalos = document.getElementById('svgLayer2Halos');
+      const twoHopLegend = document.getElementById('twoHopLegend');
+
+      const target = state.targetNode;
+      const directNeighbors = getNeighbors(target).map(n => n.id);
+
+      // Update target badge
+      document.getElementById('targetBadge').textContent =
+        `Target u = ${target} (${state.nodes[target].name})`;
+
+      // Show/hide 2-hop legend if on Tab 3 and Layer 2 is active
+      const showTwoHop = state.activeTab === 'upd' && state.layerStep === 2;
+      if (showTwoHop) {
+        twoHopLegend.classList.remove('hidden');
+        twoHopLegend.classList.add('flex');
+      } else {
+        twoHopLegend.classList.add('hidden');
+        twoHopLegend.classList.remove('flex');
+      }
+
+      // Draw edges
+      let edgesHtml = '';
+      state.edges.forEach(e => {
+        const n1 = state.nodes[e.u];
+        const n2 = state.nodes[e.v];
+
+        const isIncidentToTarget = (e.u === target || e.v === target);
+        const isSelectedPair =
+          (e.u === target && e.v === state.selectedSender) ||
+          (e.v === target && e.u === state.selectedSender);
+
+        let strokeColor = '#cbd5e1';
+        let strokeWidth = 2.5;
+        let flowClass = '';
+
+        if (isSelectedPair && state.activeTab === 'msg') {
+          strokeColor = '#f59e0b';
+          strokeWidth = 4;
+          flowClass = 'edge-flow-active';
+        } else if (isIncidentToTarget) {
+          strokeColor = '#10b981';
+          strokeWidth = 3.2;
+          flowClass = 'edge-flow-active';
+        } else if (showTwoHop) {
+          strokeColor = '#a855f7';
+          strokeWidth = 2.5;
+          flowClass = 'edge-flow-active';
+        }
+
+        // Orient line from neighbor v -> target u so dash animation flows inward!
+        let x1 = n1.x, y1 = n1.y, x2 = n2.x, y2 = n2.y;
+        if (e.u === target) {
+          x1 = n2.x; y1 = n2.y; x2 = n1.x; y2 = n1.y;
+        }
+
+        const midX = (x1 + x2) / 2;
+        const midY = (y1 + y2) / 2;
+        // Slight offset for diagonal edge CB label so it doesn't overlap center
+        const offsetX = e.id === 'CB' ? 14 : (x1 === x2 ? -22 : 0);
+        const offsetY = e.id === 'CB' ? -10 : (y1 === y2 ? -10 : 0);
+
+        edgesHtml += `
+          <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"
+                stroke="${strokeColor}" stroke-width="${strokeWidth}"
+                stroke-linecap="round" class="${flowClass}" />
+          <g transform="translate(${midX + offsetX}, ${midY + offsetY})">
+            <rect x="-24" y="-10" width="48" height="20" rx="6" fill="white" stroke="#e2e8f0" stroke-width="1"/>
+            <text x="0" y="3.5" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600" fill="#475569">
+              ${fmt(e.dist)}
+            </text>
+          </g>
+        `;
+      });
+      svgEdges.innerHTML = edgesHtml;
+
+      // Draw nodes
+      let nodesHtml = '';
+      let halosHtml = '';
+      Object.values(state.nodes).forEach(n => {
+        const isTarget = n.id === target;
+        const isNeighbor = directNeighbors.includes(n.id);
+        const isTwoHop = !isTarget && !isNeighbor && showTwoHop;
+
+        let circleFill = '#ffffff';
+        let circleStroke = '#64748b';
+        let strokeW = 2.5;
+        let badgeText = '';
+        let badgeBg = '#64748b';
+
+        if (isTarget) {
+          circleFill = '#ecfdf5';
+          circleStroke = '#10b981';
+          strokeW = 4;
+          badgeText = 'Target u';
+          badgeBg = '#059669';
+        } else if (isNeighbor) {
+          circleFill = '#f0f9ff';
+          circleStroke = '#0ea5e9';
+          strokeW = 3;
+          badgeText = 'Neighbor v';
+          badgeBg = '#0284c7';
+        } else if (isTwoHop) {
+          circleFill = '#faf5ff';
+          circleStroke = '#a855f7';
+          strokeW = 3;
+          badgeText = '2-Hop';
+          badgeBg = '#9333ea';
+        }
+
+        if (isTarget || isTwoHop) {
+          halosHtml += `<circle cx="${n.x}" cy="${n.y}" r="33" fill="none" stroke="${circleStroke}" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.6"/>`;
+        }
+
+        const labelAlign = (n.id === 'B' || n.id === 'A') ? 'end' : 'start';
+        const labelXOffset = (n.id === 'B' || n.id === 'A') ? -34 : 34;
+
+        nodesHtml += `
+          <g class="cursor-pointer transition-transform" onclick="selectTargetNode('${n.id}')">
+            <circle cx="${n.x}" cy="${n.y}" r="26" fill="${circleFill}" stroke="${circleStroke}" stroke-width="${strokeW}" />
+            <text x="${n.x}" y="${n.y + 5}" text-anchor="middle" font-family="Inter, sans-serif" font-size="16" font-weight="700" fill="#0f172a">
+              ${n.id}
+            </text>
+
+            <!-- City Name & Feature Pill -->
+            <text x="${n.x + labelXOffset}" y="${n.y - 6}" text-anchor="${labelAlign}" font-family="Inter, sans-serif" font-size="12.5" font-weight="700" fill="#1e293b">
+              ${n.name}
+            </text>
+            <text x="${n.x + labelXOffset}" y="${n.y + 10}" text-anchor="${labelAlign}" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600" fill="#475569">
+              [${fmt(n.temp)}, ${fmt(n.pressure)}]
+            </text>
+
+            ${badgeText ? `
+              <g transform="translate(${n.x}, ${n.y + 34})">
+                <rect x="-32" y="-8" width="64" height="16" rx="8" fill="${badgeBg}" />
+                <text x="0" y="3" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="600" fill="white">
+                  ${badgeText}
+                </text>
+              </g>
+            ` : ''}
+          </g>
+        `;
+      });
+
+      svgHalos.innerHTML = halosHtml;
+      svgNodes.innerHTML = nodesHtml;
+    }
+
+    function triggerPulseAnimation() {
+      const pulsesGroup = document.getElementById('svgPulses');
+      const target = state.nodes[state.targetNode];
+      const neighbors = getNeighbors(state.targetNode);
+
+      let circles = '';
+      neighbors.forEach(nbr => {
+        const src = state.nodes[nbr.id];
+        circles += `
+          <circle r="6" fill="#10b981" stroke="white" stroke-width="2">
+            <animate attributeName="cx" from="${src.x}" to="${target.x}" dur="0.75s" fill="freeze" />
+            <animate attributeName="cy" from="${src.y}" to="${target.y}" dur="0.75s" fill="freeze" />
+            <animate attributeName="opacity" values="1;1;0" keyTimes="0;0.85;1" dur="0.75s" fill="freeze" />
+          </circle>
+        `;
+      });
+      pulsesGroup.innerHTML = circles;
+      showToast(`Sent messages from ${neighbors.map(n => n.id).join(', ')} → ${state.targetNode}!`);
+    }
+
+    function renderControls() {
+      const nodeGrid = document.getElementById('nodeControlsGrid');
+      const edgeGrid = document.getElementById('edgeControlsGrid');
+
+      nodeGrid.innerHTML = Object.values(state.nodes).map(n => {
+        const isTarget = n.id === state.targetNode;
+        return `
+          <div class="p-2.5 rounded-xl border ${isTarget ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-slate-50/60'}">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-slate-800">${n.id} · ${n.name}</span>
+              <button onclick="selectTargetNode('${n.id}')" class="text-[10px] font-semibold px-1.5 py-0.5 rounded ${isTarget ? 'bg-emerald-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'}">
+                ${isTarget ? 'Target u' : 'Set u'}
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+              <label class="flex flex-col">
+                <span class="text-amber-700 font-medium">Temp (°C)</span>
+                <input type="number" step="0.5" value="${n.temp}"
+                  onchange="updateNodeFeature('${n.id}', 'temp', this.value)"
+                  class="mt-0.5 w-full px-2 py-1 rounded-lg border border-slate-300 bg-white font-mono text-xs focus:outline-none focus:border-amber-500" />
+              </label>
+              <label class="flex flex-col">
+                <span class="text-indigo-700 font-medium">Press (hPa)</span>
+                <input type="number" step="1" value="${n.pressure}"
+                  onchange="updateNodeFeature('${n.id}', 'pressure', this.value)"
+                  class="mt-0.5 w-full px-2 py-1 rounded-lg border border-slate-300 bg-white font-mono text-xs focus:outline-none focus:border-indigo-500" />
+              </label>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      edgeGrid.innerHTML = state.edges.map(e => `
+        <label class="p-2 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col text-[11px]">
+          <span class="font-mono font-semibold text-slate-700">${e.label} (${e.u}↔${e.v})</span>
+          <input type="number" step="0.1" min="0.1" value="${e.dist}"
+            onchange="updateEdgeDist('${e.id}', this.value)"
+            class="mt-1 w-full px-2 py-1 rounded-lg border border-slate-300 bg-white font-mono text-xs focus:outline-none focus:border-slate-500" />
+        </label>
+      `).join('');
+    }
+
+    /**
+     * ============================================================================
+     * RENDERING: WORKSPACE TABS (1. MSG, 2. AGG, 3. UPD, 4. EQUIVARIANCE)
+     * ============================================================================
+     */
+
+    // Helper for rendering interactive Quiz vs Live value slots
+    function renderValueSlot(key, actualVal, colorClass = 'text-slate-900') {
+      if (!state.quizMode) {
+        return `<span class="font-mono font-bold ${colorClass}">${fmt(actualVal)}</span>`;
+      }
+      const userVal = state.quizInputs[key] !== undefined ? state.quizInputs[key] : '';
+      const status = state.quizResults[key];
+      let borderStyle = 'border-slate-400 bg-amber-50/50';
+      if (status === 'correct') borderStyle = 'border-emerald-500 bg-emerald-50 text-emerald-800';
+      if (status === 'incorrect') borderStyle = 'border-rose-500 bg-rose-50 text-rose-800';
+
+      return `
+        <input type="number" step="any" placeholder="?" value="${userVal}"
+          oninput="recordQuizInput('${key}', this.value)"
+          class="w-20 px-1.5 py-0.5 text-center font-mono font-bold text-xs rounded border-2 ${borderStyle} focus:outline-none" />
+      `;
+    }
+
+    function renderWorkspace() {
+      const container = document.getElementById('workspaceContent');
+      const featMap = getInitialFeatureMap();
+      const layer1 = runGnnLayer(featMap, state.aggOperator);
+      const target = state.targetNode;
+
+      if (state.activeTab === 'msg') {
+        renderTabMessagePassing(container, featMap, target);
+      } else if (state.activeTab === 'agg') {
+        renderTabAggregation(container, layer1, target);
+      } else if (state.activeTab === 'upd') {
+        renderTabUpdate(container, featMap, layer1, target);
+      } else if (state.activeTab === 'eqv') {
+        renderTabEquivariance(container, featMap);
+      }
+    }
+
+    /**
+     * TAB 1: MESSAGE PASSING (\psi_{v -> u})
+     */
+    function renderTabMessagePassing(container, featMap, target) {
+      const neighbors = getNeighbors(target);
+      if (!neighbors.some(n => n.id === state.selectedSender)) {
+        state.selectedSender = neighbors[0].id;
+      }
+      const sender = state.selectedSender;
+      const msgData = computeMessage(target, sender, featMap);
+
+      const uNode = state.nodes[target];
+      const vNode = state.nodes[sender];
+
+      const row1Eq = `(-0.1 × ${fmt(msgData.z[0])}) + (0 × ${fmt(msgData.z[1])}) + (0.1 × ${fmt(msgData.z[2])}) + (0 × ${fmt(msgData.z[3])}) + (-1.0 × ${fmt(msgData.z[4])})`;
+      const row2Eq = `(0 × ${fmt(msgData.z[0])}) + (0.01 × ${fmt(msgData.z[1])}) + (0 × ${fmt(msgData.z[2])}) + (-0.01 × ${fmt(msgData.z[3])}) + (0 × ${fmt(msgData.z[4])})`;
+
+      container.innerHTML = `
+        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4 mb-5">
+          <div>
+            <span class="text-[11px] font-mono uppercase tracking-wider font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+              Step 1 · Pairwise Edge Message
+            </span>
+            <h2 class="text-lg font-bold text-slate-900 mt-1">
+              Message Function <span class="font-mono">ψ<sub>${sender}→${target}</sub></span> (${vNode.name} → ${uNode.name})
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Concatenate receiver <span class="font-mono">x<sub>${target}</sub></span>, sender <span class="font-mono">x<sub>${sender}</sub></span>, and distance <span class="font-mono">e<sub>${sender}${target}</sub></span> into a <span class="font-mono font-semibold">5×1 column vector</span>.
+            </p>
+          </div>
+
+          <!-- Sender Selector Pills -->
+          <div class="flex flex-col items-end">
+            <span class="text-[11px] text-slate-500 mb-1">Select Incoming Neighbor <span class="font-mono">v</span>:</span>
+            <div class="flex gap-1.5">
+              ${neighbors.map(n => `
+                <button onclick="selectSenderNode('${n.id}')"
+                  class="px-3 py-1.5 rounded-xl text-xs font-mono font-semibold border transition ${
+                    n.id === sender
+                      ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }">
+                  v = ${n.id} (${state.nodes[n.id].name})
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+
+        <!-- Matrix Equation Breakdown -->
+        <div class="bg-slate-50/80 rounded-2xl border border-slate-200/80 p-4 overflow-x-auto">
+          <div class="flex items-center gap-3 min-w-max justify-center py-2">
+            <!-- Output Label -->
+            <div class="font-mono text-sm font-bold text-slate-800">
+              ψ<sub>${sender}→${target}</sub> =
+            </div>
+
+            <!-- W_msg (2x5) -->
+            <div class="flex flex-col items-center">
+              <span class="text-[10px] font-mono text-slate-400 mb-1">W<sub>msg</sub> (2×5)</span>
+              <div class="math-bracket bg-white shadow-2xs">
+                <div class="grid grid-cols-5 gap-x-3 gap-y-2 text-center font-mono text-xs">
+                  <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 font-semibold">-0.1</span>
+                  <span class="px-1.5 py-0.5 rounded text-slate-300">0</span>
+                  <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 font-semibold">0.1</span>
+                  <span class="px-1.5 py-0.5 rounded text-slate-300">0</span>
+                  <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 font-semibold">-1.0</span>
+
+                  <span class="px-1.5 py-0.5 rounded text-slate-300">0</span>
+                  <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 font-semibold">0.01</span>
+                  <span class="px-1.5 py-0.5 rounded text-slate-300">0</span>
+                  <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 font-semibold">-0.01</span>
+                  <span class="px-1.5 py-0.5 rounded text-slate-300">0</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Input Column Vector z (5x1) -->
+            <div class="flex flex-col items-center">
+              <span class="text-[10px] font-mono text-slate-400 mb-1">z = [x<sub>${target}</sub>, x<sub>${sender}</sub>, e<sub>${sender}${target}</sub>]<sup>T</sup> (5×1)</span>
+              <div class="math-bracket bg-white shadow-2xs">
+                <div class="flex flex-col gap-1.5 font-mono text-xs">
+                  <div class="flex items-center justify-between gap-3 px-2 py-0.5 rounded bg-amber-50/70">
+                    <span class="text-[10px] text-amber-700">T<sub>${target}</sub></span>
+                    <span class="font-bold text-slate-800">${fmt(msgData.z[0])}</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-3 px-2 py-0.5 rounded bg-indigo-50/70">
+                    <span class="text-[10px] text-indigo-700">P<sub>${target}</sub></span>
+                    <span class="font-bold text-slate-800">${fmt(msgData.z[1])}</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-3 px-2 py-0.5 rounded bg-amber-50/70">
+                    <span class="text-[10px] text-amber-700">T<sub>${sender}</sub></span>
+                    <span class="font-bold text-slate-800">${fmt(msgData.z[2])}</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-3 px-2 py-0.5 rounded bg-indigo-50/70">
+                    <span class="text-[10px] text-indigo-700">P<sub>${sender}</sub></span>
+                    <span class="font-bold text-slate-800">${fmt(msgData.z[3])}</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-3 px-2 py-0.5 rounded bg-amber-50/70">
+                    <span class="text-[10px] text-amber-700">e<sub>${sender}${target}</sub></span>
+                    <span class="font-bold text-slate-800">${fmt(msgData.z[4])}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <span class="font-mono font-bold text-slate-500">+</span>
+
+            <!-- Bias b_msg (2x1) -->
+            <div class="flex flex-col items-center">
+              <span class="text-[10px] font-mono text-slate-400 mb-1">b<sub>msg</sub></span>
+              <div class="math-bracket bg-white shadow-2xs">
+                <div class="flex flex-col gap-2 font-mono text-xs text-slate-600 text-center px-1">
+                  <span>0</span>
+                  <span>0</span>
+                </div>
+              </div>
+            </div>
+
+            <span class="font-mono font-bold text-slate-500">=</span>
+
+            <!-- Resulting 2x1 Message Vector -->
+            <div class="flex flex-col items-center">
+              <span class="text-[10px] font-mono text-emerald-700 font-semibold mb-1">Result (2×1)</span>
+              <div class="math-bracket bg-emerald-50/60 shadow-2xs">
+                <div class="flex flex-col gap-2.5 text-center px-2 py-1">
+                  ${renderValueSlot(`msg_${sender}_${target}_0`, msgData.vec[0], 'text-amber-700 text-sm')}
+                  ${renderValueSlot(`msg_${sender}_${target}_1`, msgData.vec[1], 'text-indigo-700 text-sm')}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        ${state.quizMode ? `
+          <div class="mt-4 flex flex-wrap items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-xl p-3">
+            <span class="text-xs text-amber-900 font-medium">
+              Compute Row 1 (Temp gradient − Distance) and Row 2 (Pressure diff) by hand, then check!
+            </span>
+            <button onclick="checkQuizAnswers([
+              { key: 'msg_${sender}_${target}_0', expected: ${msgData.vec[0]} },
+              { key: 'msg_${sender}_${target}_1', expected: ${msgData.vec[1]} }
+            ])" class="px-4 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition">
+              Check My Answer
+            </button>
+          </div>
+        ` : ''}
+
+        <!-- Physical Interpretation Cards -->
+        <div class="mt-5 grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="p-3.5 rounded-xl border border-amber-200 bg-amber-50/40">
+            <div class="text-xs font-bold text-amber-900 mb-1 flex items-center justify-between">
+              <span>Row 1: Temperature &amp; Distance Channel</span>
+              <span class="font-mono text-[11px] bg-amber-100 px-1.5 py-0.5 rounded">0.1(T<sub>${sender}</sub> − T<sub>${target}</sub>) − e<sub>${sender}${target}</sub></span>
+            </div>
+            <p class="text-[11px] font-mono text-slate-600 leading-relaxed">
+              ${state.quizMode ? 'Hidden in Practice Mode — multiply Row 1 by the 5×1 column vector.' : `${row1Eq} = <strong class="text-amber-800">${fmt(msgData.vec[0])}</strong>`}
+            </p>
+          </div>
+
+          <div class="p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/40">
+            <div class="text-xs font-bold text-indigo-900 mb-1 flex items-center justify-between">
+              <span>Row 2: Pressure Gradient Channel</span>
+              <span class="font-mono text-[11px] bg-indigo-100 px-1.5 py-0.5 rounded">0.01(P<sub>${target}</sub> − P<sub>${sender}</sub>)</span>
+            </div>
+            <p class="text-[11px] font-mono text-slate-600 leading-relaxed">
+              ${state.quizMode ? 'Hidden in Practice Mode — multiply Row 2 by the 5×1 column vector.' : `${row2Eq} = <strong class="text-indigo-800">${fmt(msgData.vec[1])}</strong>`}
+            </p>
+          </div>
+        </div>
+      `;
+    }
+
+    /**
+     * TAB 2: PERMUTATION-INVARIANT AGGREGATION (\bigoplus)
+     */
+    function renderTabAggregation(container, layer1, target) {
+      const targetDetails = layer1.details[target];
+      const msgMap = {};
+      targetDetails.msgs.forEach(m => { msgMap[m.from] = m.vec; });
+
+      // Ensure neighborOrder matches current target's neighbors
+      const validIds = targetDetails.msgs.map(m => m.from);
+      if (state.neighborOrder.length !== validIds.length || !state.neighborOrder.every(id => validIds.includes(id))) {
+        state.neighborOrder = [...validIds];
+      }
+
+      const orderedMsgs = state.neighborOrder.map(id => ({ from: id, vec: msgMap[id] }));
+
+      // Compute Sum, Mean, and Non-Invariant Concatenation in current order
+      const sumVec = [
+        orderedMsgs.reduce((s, m) => s + m.vec[0], 0),
+        orderedMsgs.reduce((s, m) => s + m.vec[1], 0)
+      ];
+      const aggVec = state.aggOperator === 'mean'
+        ? [sumVec[0] / orderedMsgs.length, sumVec[1] / orderedMsgs.length]
+        : sumVec;
+
+      const concatVec = orderedMsgs.flatMap(m => [fmt(m.vec[0]), fmt(m.vec[1])]);
+
+      container.innerHTML = `
+        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4 mb-5">
+          <div>
+            <span class="text-[11px] font-mono uppercase tracking-wider font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+              Step 2 · Permutation Invariance
+            </span>
+            <h2 class="text-lg font-bold text-slate-900 mt-1">
+              Aggregating Messages for ${state.nodes[target].name} (<span class="font-mono">m<sub>${target}</sub></span>)
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Shuffle the neighbor storage order below to verify why <span class="font-mono font-semibold">⊕</span> must be permutation-invariant.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <!-- Operator Selector -->
+            <div class="inline-flex rounded-xl border border-slate-200 p-0.5 bg-slate-100 text-xs">
+              <button onclick="setAggOperator('sum')" class="px-2.5 py-1 rounded-lg font-mono font-semibold transition ${state.aggOperator === 'sum' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'}">
+                ⊕ = Sum (∑)
+              </button>
+              <button onclick="setAggOperator('mean')" class="px-2.5 py-1 rounded-lg font-mono font-semibold transition ${state.aggOperator === 'mean' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'}">
+                ⊕ = Mean
+              </button>
+            </div>
+
+            <!-- Shuffle Order Button -->
+            <button onclick="shuffleNeighbors()"
+              class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-xs transition flex items-center gap-1.5">
+              <span>⇄ Shuffle Neighbor Order</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Current Neighbor Storage List Pill -->
+        <div class="mb-4 flex flex-wrap items-center gap-2 text-xs bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200">
+          <span class="font-semibold text-slate-700">Current Memory Order of <span class="font-mono">N<sub>${target}</sub></span>:</span>
+          <div class="flex items-center gap-1.5 font-mono">
+            ${state.neighborOrder.map((id, idx) => `
+              <span class="px-2 py-0.5 rounded-md bg-sky-100 text-sky-900 border border-sky-200 font-semibold">
+                #${idx + 1}: ${id} (${state.nodes[id].name})
+              </span>
+            `).join('<span class="text-slate-400">→</span>')}
+          </div>
+        </div>
+
+        <!-- Visual Equation: Ordered Sum -> Aggregated Vector m_u -->
+        <div class="bg-slate-50/80 rounded-2xl border border-slate-200 p-4 overflow-x-auto">
+          <div class="flex items-center justify-center gap-3 min-w-max py-2">
+            <span class="font-mono text-sm font-bold text-slate-800">m<sub>${target}</sub> =</span>
+            ${state.aggOperator === 'mean' ? `<span class="font-mono text-sm font-bold text-slate-600">(1/${orderedMsgs.length}) · (</span>` : ''}
+
+            ${orderedMsgs.map((m, i) => `
+              <div class="flex flex-col items-center">
+                <span class="text-[10px] font-mono text-sky-700 font-semibold mb-1">ψ<sub>${m.from}→${target}</sub></span>
+                <div class="math-bracket bg-white shadow-2xs">
+                  <div class="flex flex-col gap-1.5 font-mono text-xs text-center px-2">
+                    <span class="text-amber-700 font-semibold">${fmt(m.vec[0])}</span>
+                    <span class="text-indigo-700 font-semibold">${fmt(m.vec[1])}</span>
+                  </div>
+                </div>
+              </div>
+              ${i < orderedMsgs.length - 1 ? '<span class="font-mono font-bold text-slate-500 text-base">+</span>' : ''}
+            `).join('')}
+
+            ${state.aggOperator === 'mean' ? `<span class="font-mono text-sm font-bold text-slate-600">)</span>` : ''}
+            <span class="font-mono font-bold text-slate-500 text-base">=</span>
+
+            <!-- Result m_u -->
+            <div class="flex flex-col items-center">
+              <span class="text-[10px] font-mono text-emerald-700 font-bold mb-1">m<sub>${target}</sub> (Invariant!)</span>
+              <div class="math-bracket bg-emerald-50/70 shadow-2xs">
+                <div class="flex flex-col gap-2 text-center px-2.5 py-0.5">
+                  ${renderValueSlot(`agg_${target}_0`, aggVec[0], 'text-amber-700 text-sm')}
+                  ${renderValueSlot(`agg_${target}_1`, aggVec[1], 'text-indigo-700 text-sm')}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        ${state.quizMode ? `
+          <div class="mt-4 flex flex-wrap items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-xl p-3">
+            <span class="text-xs text-amber-900 font-medium">
+              Aggregate the incoming vectors element-wise using ${state.aggOperator.toUpperCase()}.
+            </span>
+            <button onclick="checkQuizAnswers([
+              { key: 'agg_${target}_0', expected: ${aggVec[0]} },
+              { key: 'agg_${target}_1', expected: ${aggVec[1]} }
+            ])" class="px-4 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition">
+              Check My Answer
+            </button>
+          </div>
+        ` : ''}
+
+        <!-- Comparison: Permutation Invariant vs Non-Invariant Concatenation -->
+        <div class="mt-5 grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/40">
+            <div class="text-xs font-bold text-emerald-900 mb-1">
+              ✓ Why <span class="font-mono">⊕</span> (${state.aggOperator === 'sum' ? 'Sum' : 'Mean'}) Works
+            </div>
+            <p class="text-xs text-slate-700 leading-relaxed">
+              Weather stations have <strong>no fixed neighbor ordering</strong> and different degrees (<span class="font-mono">|N<sub>A</sub>|=2</span> vs <span class="font-mono">|N<sub>B</sub>|=3</span>). Shuffling neighbor order still yields the exact same <span class="font-mono font-semibold">2×1</span> vector <span class="font-mono">[${fmt(aggVec[0])}, ${fmt(aggVec[1])}]<sup>T</sup></span>.
+            </p>
+          </div>
+
+          <div class="p-3.5 rounded-xl border border-rose-200 bg-rose-50/40">
+            <div class="text-xs font-bold text-rose-900 mb-1">
+              ✗ What If We Used Concatenation Instead?
+            </div>
+            <p class="text-xs text-slate-700 leading-relaxed">
+              Concatenating in current order <span class="font-mono">[${state.neighborOrder.join(', ')}]</span> produces a <span class="font-mono font-semibold">${concatVec.length}×1</span> vector <span class="font-mono">[${concatVec.join(', ')}]<sup>T</sup></span>. Shuffling neighbors changes the vector values and changes vector size across nodes!
+            </p>
+          </div>
+        </div>
+      `;
+    }
+
+    /**
+     * TAB 3: NODE STATE UPDATE (\phi) & MULTI-HOP STEPPER
+     */
+    function renderTabUpdate(container, featMap, layer1, target) {
+      const layer2 = runGnnLayer(layer1.nextStates, state.aggOperator);
+      const activeLayerData = state.layerStep === 1 ? layer1 : layer2;
+      const d = activeLayerData.details[target];
+
+      // Identify 2-hop nodes relative to target
+      const directIds = getNeighbors(target).map(n => n.id);
+      const twoHopNodes = Object.keys(state.nodes).filter(id => id !== target && !directIds.includes(id));
+
+      container.innerHTML = `
+        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4 mb-5">
+          <div>
+            <span class="text-[11px] font-mono uppercase tracking-wider font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
+              Step 3 · Node Update &amp; Receptive Field
+            </span>
+            <h2 class="text-lg font-bold text-slate-900 mt-1">
+              Update Function <span class="font-mono">φ</span> → Hidden Forecast <span class="font-mono">h<sub>${target}</sub><sup>(${state.layerStep})</sup></span>
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Combine ${state.nodes[target].name}'s state with aggregated neighbor message <span class="font-mono">m<sub>${target}</sub></span>.
+            </p>
+          </div>
+
+          <!-- Layer 1 vs Layer 2 Stepper -->
+          <div class="flex flex-col items-end">
+            <span class="text-[11px] text-slate-500 mb-1">GNN Message-Passing Depth:</span>
+            <div class="inline-flex rounded-xl border border-slate-200 p-0.5 bg-slate-100 text-xs">
+              <button onclick="setLayerStep(1)" class="px-3 py-1.5 rounded-lg font-semibold transition ${state.layerStep === 1 ? 'bg-slate-900 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'}">
+                Layer 1 (1-Hop)
+              </button>
+              <button onclick="setLayerStep(2)" class="px-3 py-1.5 rounded-lg font-semibold transition ${state.layerStep === 2 ? 'bg-purple-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'}">
+                Layer 2 (2-Hop)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Matrix Update Equation: h_u = W_upd [x_u, m_u]^T + b_upd -->
+        <div class="bg-slate-50/80 rounded-2xl border border-slate-200 p-4 overflow-x-auto">
+          <div class="flex items-center justify-center gap-3 min-w-max py-2">
+            <span class="font-mono text-sm font-bold text-slate-800">
+              h<sub>${target}</sub><sup>(${state.layerStep})</sup> =
+            </span>
+
+            <!-- W_upd (2x4) -->
+            <div class="flex flex-col items-center">
+              <span class="text-[10px] font-mono text-slate-400 mb-1">W<sub>upd</sub> (2×4)</span>
+              <div class="math-bracket bg-white shadow-2xs">
+                <div class="grid grid-cols-4 gap-x-3 gap-y-2 text-center font-mono text-xs">
+                  <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 font-semibold">1</span>
+                  <span class="px-1.5 py-0.5 rounded text-slate-300">0</span>
+                  <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 font-semibold">1</span>
+                  <span class="px-1.5 py-0.5 rounded text-slate-300">0</span>
+
+                  <span class="px-1.5 py-0.5 rounded text-slate-300">0</span>
+                  <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 font-semibold">0.01</span>
+                  <span class="px-1.5 py-0.5 rounded text-slate-300">0</span>
+                  <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 font-semibold">1</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Concatenated Input [x_u, m_u]^T (4x1) -->
+            <div class="flex flex-col items-center">
+              <span class="text-[10px] font-mono text-slate-400 mb-1">[h<sub>${target}</sub><sup>(${state.layerStep - 1})</sup>, m<sub>${target}</sub>]<sup>T</sup> (4×1)</span>
+              <div class="math-bracket bg-white shadow-2xs">
+                <div class="flex flex-col gap-1.5 font-mono text-xs">
+                  <div class="flex items-center justify-between gap-3 px-2 py-0.5 rounded bg-amber-50/70">
+                    <span class="text-[10px] text-amber-700">h<sub>${target},0</sub></span>
+                    <span class="font-bold text-slate-800">${fmt(d.updIn[0])}</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-3 px-2 py-0.5 rounded bg-indigo-50/70">
+                    <span class="text-[10px] text-indigo-700">h<sub>${target},1</sub></span>
+                    <span class="font-bold text-slate-800">${fmt(d.updIn[1])}</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-3 px-2 py-0.5 rounded bg-amber-50/70">
+                    <span class="text-[10px] text-amber-700">m<sub>${target},0</sub></span>
+                    <span class="font-bold text-slate-800">${fmt(d.updIn[2])}</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-3 px-2 py-0.5 rounded bg-indigo-50/70">
+                    <span class="text-[10px] text-indigo-700">m<sub>${target},1</sub></span>
+                    <span class="font-bold text-slate-800">${fmt(d.updIn[3])}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <span class="font-mono font-bold text-slate-500">+</span>
+
+            <!-- b_upd (2x1) -->
+            <div class="flex flex-col items-center">
+              <span class="text-[10px] font-mono text-slate-400 mb-1">b<sub>upd</sub></span>
+              <div class="math-bracket bg-white shadow-2xs">
+                <div class="flex flex-col gap-2 font-mono text-xs text-slate-700 text-center px-1.5">
+                  <span>0</span>
+                  <span class="font-semibold text-indigo-700">0.5</span>
+                </div>
+              </div>
+            </div>
+
+            <span class="font-mono font-bold text-slate-500">=</span>
+
+            <!-- Output h_u (2x1) -->
+            <div class="flex flex-col items-center">
+              <span class="text-[10px] font-mono text-emerald-700 font-bold mb-1">Forecast h<sub>${target}</sub></span>
+              <div class="math-bracket bg-emerald-50/70 shadow-2xs">
+                <div class="flex flex-col gap-2.5 text-center px-2.5 py-0.5">
+                  ${renderValueSlot(`upd_${target}_L${state.layerStep}_0`, d.h[0], 'text-amber-700 text-sm')}
+                  ${renderValueSlot(`upd_${target}_L${state.layerStep}_1`, d.h[1], 'text-indigo-700 text-sm')}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        ${state.quizMode ? `
+          <div class="mt-4 flex flex-wrap items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-xl p-3">
+            <span class="text-xs text-amber-900 font-medium">
+              Don't forget the bias <span class="font-mono">b<sub>upd</sub> = [0, 0.5]<sup>T</sup></span> in the bottom row!
+            </span>
+            <button onclick="checkQuizAnswers([
+              { key: 'upd_${target}_L${state.layerStep}_0', expected: ${d.h[0]} },
+              { key: 'upd_${target}_L${state.layerStep}_1', expected: ${d.h[1]} }
+            ])" class="px-4 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition">
+              Check My Answer
+            </button>
+          </div>
+        ` : ''}
+
+        <!-- Multi-Hop Receptive Field Insight Box -->
+        <div class="mt-5 p-4 rounded-xl border ${state.layerStep === 1 ? 'border-slate-200 bg-slate-50' : 'border-purple-200 bg-purple-50/50'}">
+          <div class="flex items-center justify-between mb-1.5">
+            <h3 class="text-xs font-bold ${state.layerStep === 1 ? 'text-slate-800' : 'text-purple-900'}">
+              ${state.layerStep === 1
+                ? `Receptive Field at Layer 1: Only Direct Neighbors (${directIds.join(', ')}) Reach ${target}`
+                : `Receptive Field at Layer 2: ${twoHopNodes.length ? twoHopNodes.join(', ') : 'All Nodes'} Now Reach ${target}!`}
+            </h3>
+            <span class="text-[11px] font-mono px-2 py-0.5 rounded ${state.layerStep === 1 ? 'bg-slate-200 text-slate-700' : 'bg-purple-200 text-purple-900'}">
+              ${state.layerStep}-Hop Neighborhood
+            </span>
+          </div>
+          <p class="text-xs text-slate-700 leading-relaxed">
+            ${state.layerStep === 1
+              ? (twoHopNodes.length > 0
+                  ? `Try changing <strong>${state.nodes[twoHopNodes[0]].name} (${twoHopNodes[0]})</strong>'s temperature on the left panel right now: notice that <span class="font-mono font-semibold">h<sub>${target}</sub><sup>(1)</sup></span> does <strong>not</strong> change at all because ${twoHopNodes[0]} is 2 hops away! Switch to <strong>Layer 2</strong> to propagate ${twoHopNodes[0]}'s weather through ${directIds.join(' & ')}.`
+                  : `${state.nodes[target].name} (${target}) is directly connected to all 3 other stations, so 1 layer already reaches the entire graph!`)
+              : `In Layer 1, ${directIds.join(' and ')} absorbed weather data from <strong>${twoHopNodes.join(', ')}</strong>. Now in Layer 2, their updated hidden states <span class="font-mono">h<sup>(1)</sup></span> pass to <strong>${state.nodes[target].name} (${target})</strong>—expanding the GNN's receptive field across Ireland!`}
+          </p>
+        </div>
+      `;
+    }
+
+    /**
+     * TAB 4: PERMUTATION EQUIVARIANCE LAB (f(PX) = Pf(X))
+     */
+    function renderTabEquivariance(container, featMap) {
+      const layer1 = runGnnLayer(featMap, state.aggOperator);
+      const canonicalOrder = ['A', 'B', 'C', 'D'];
+
+      container.innerHTML = `
+        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4 mb-5">
+          <div>
+            <span class="text-[11px] font-mono uppercase tracking-wider font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+              Node-Level Property · f(PX) = P f(X)
+            </span>
+            <h2 class="text-lg font-bold text-slate-900 mt-1">
+              Permutation Equivariance Lab
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Permute (shuffle) the row indexing of the 4 stations to see how output forecasts stay locked to the right city.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button onclick="resetPermutation()"
+              class="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition">
+              Reset [A, B, C, D]
+            </button>
+            <button onclick="permuteCityRows()"
+              class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs transition">
+              ⇄ Permute City Rows (P)
+            </button>
+          </div>
+        </div>
+
+        <!-- Side-by-side Input Matrix PX -> Equivariant Output Pf(X) -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center bg-slate-50/80 p-4 rounded-2xl border border-slate-200">
+
+          <!-- Left: Permuted Input Node Matrix PX -->
+          <div class="md:col-span-5">
+            <div class="text-xs font-bold text-slate-800 mb-2 flex items-center justify-between">
+              <span>Input Matrix <span class="font-mono text-indigo-700">P X</span></span>
+              <span class="text-[10px] font-mono text-slate-400">Row Index → Station</span>
+            </div>
+            <div class="space-y-1.5">
+              ${state.eqvOrder.map((id, rowIdx) => {
+                const n = state.nodes[id];
+                const moved = id !== canonicalOrder[rowIdx];
+                return `
+                  <div class="flex items-center justify-between px-3 py-2 rounded-xl border text-xs transition ${
+                    moved ? 'bg-indigo-50/80 border-indigo-300' : 'bg-white border-slate-200'
+                  }">
+                    <div class="flex items-center gap-2">
+                      <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">Row ${rowIdx + 1}</span>
+                      <span class="font-bold text-slate-900">${n.id} · ${n.name}</span>
+                    </div>
+                    <span class="font-mono text-slate-600">[${fmt(n.temp)}, ${fmt(n.pressure)}]</span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- Center Arrow -->
+          <div class="md:col-span-2 flex flex-col items-center justify-center text-center py-1">
+            <span class="text-[10px] font-mono font-semibold text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded-full mb-1">
+              GNN f(·)
+            </span>
+            <span class="text-xl font-bold text-slate-400 hidden md:block">→</span>
+            <span class="text-xl font-bold text-slate-400 md:hidden">↓</span>
+          </div>
+
+          <!-- Right: Equivariant Output Matrix Pf(X) -->
+          <div class="md:col-span-5">
+            <div class="text-xs font-bold text-slate-800 mb-2 flex items-center justify-between">
+              <span>Output Forecasts <span class="font-mono text-emerald-700">P f(X)</span></span>
+              <span class="text-[10px] font-mono text-emerald-700">Matches Row Order!</span>
+            </div>
+            <div class="space-y-1.5">
+              ${state.eqvOrder.map((id, rowIdx) => {
+                const n = state.nodes[id];
+                const h = layer1.nextStates[id];
+                const moved = id !== canonicalOrder[rowIdx];
+                return `
+                  <div class="flex items-center justify-between px-3 py-2 rounded-xl border text-xs transition ${
+                    moved ? 'bg-emerald-50/80 border-emerald-300' : 'bg-white border-slate-200'
+                  }">
+                    <div class="flex items-center gap-2">
+                      <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">Row ${rowIdx + 1}</span>
+                      <span class="font-bold text-slate-900">${n.name} Forecast</span>
+                    </div>
+                    <span class="font-mono font-bold text-emerald-800">[${fmt(h.f0)}, ${fmt(h.f1)}]</span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+
+        <!-- Contrast: Equivariance vs Invariance for City Forecasts -->
+        <div class="mt-5 grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/40">
+            <div class="text-xs font-bold text-emerald-900 mb-1">
+              ✓ Permutation Equivariant: <span class="font-mono">f(PX) = P f(X)</span>
+            </div>
+            <p class="text-xs text-slate-700 leading-relaxed">
+              When you permute the input rows (e.g., putting <strong>${state.nodes[state.eqvOrder[0]].name}</strong> in Row 1), the output rows permute in the <strong>exact same order</strong>—so ${state.nodes[state.eqvOrder[0]].name}'s temperature forecast stays in Row 1!
+            </p>
+          </div>
+
+          <div class="p-3.5 rounded-xl border border-rose-200 bg-rose-50/40">
+            <div class="text-xs font-bold text-rose-900 mb-1">
+              ✗ Why Invariance <span class="font-mono">f(PX) = f(X)</span> Would Fail Here
+            </div>
+            <p class="text-xs text-slate-700 leading-relaxed">
+              If the GNN were permutation <em>invariant</em> at the node level, shuffling the rows wouldn't move the outputs—meaning Row 1 (<span class="font-mono">[${fmt(layer1.nextStates.A.f0)}, ${fmt(layer1.nextStates.A.f1)}]</span>, Athlone's forecast) would mistakenly be assigned to <strong>${state.nodes[state.eqvOrder[0]].name}</strong>!
+            </p>
+          </div>
+        </div>
+      `;
+    }
+
+    /**
+     * ============================================================================
+     * EVENT HANDLERS & INTERACTIVITY
+     * ============================================================================
+     */
+    function selectTargetNode(nodeId) {
+      state.targetNode = nodeId;
+      syncTargetNeighbors();
+      renderAll();
+    }
+
+    function selectSenderNode(senderId) {
+      state.selectedSender = senderId;
+      renderGraph();
+      renderWorkspace();
+    }
+
+    function switchTab(tabId) {
+      state.activeTab = tabId;
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.className = 'tab-btn px-3 py-2.5 rounded-xl text-xs font-semibold transition text-left sm:text-center flex flex-col items-center justify-center gap-0.5 text-slate-600 hover:bg-slate-100';
+      });
+      const activeBtn = document.getElementById(`tab-${tabId}`);
+      if (activeBtn) {
+        activeBtn.className = 'tab-btn px-3 py-2.5 rounded-xl text-xs font-semibold transition text-left sm:text-center flex flex-col items-center justify-center gap-0.5 bg-slate-900 text-white shadow-xs';
+      }
+      renderGraph();
+      renderWorkspace();
+    }
+
+    function updateNodeFeature(nodeId, field, rawVal) {
+      const val = parseFloat(rawVal);
+      if (isNaN(val)) return;
+      state.nodes[nodeId][field] = val;
+      state.quizResults = {}; // Clear old quiz highlights when inputs change
+      renderGraph();
+      renderWorkspace();
+    }
+
+    function updateEdgeDist(edgeId, rawVal) {
+      const val = parseFloat(rawVal);
+      if (isNaN(val) || val <= 0) return;
+      const edge = state.edges.find(e => e.id === edgeId);
+      if (edge) edge.dist = val;
+      state.quizResults = {};
+      renderGraph();
+      renderWorkspace();
+    }
+
+    function toggleQuizMode() {
+      state.quizMode = !state.quizMode;
+      state.quizInputs = {};
+      state.quizResults = {};
+
+      const btn = document.getElementById('toggleQuizBtn');
+      const dot = document.getElementById('quizDot');
+      const label = document.getElementById('quizBtnLabel');
+
+      if (state.quizMode) {
+        btn.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 border shadow-xs bg-amber-500 text-white border-amber-600';
+        dot.className = 'w-2 h-2 rounded-full bg-white animate-pulse';
+        label.textContent = 'Practice / Quiz Mode: ON';
+        showToast('Practice Mode ON: Fill in the blank matrix outputs by hand!');
+      } else {
+        btn.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all flex items-center gap-2 border shadow-xs bg-white text-slate-700 border-slate-300 hover:bg-slate-50';
+        dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+        label.textContent = 'Practice / Quiz Mode: OFF';
+      }
+      renderWorkspace();
+    }
+
+    function recordQuizInput(key, val) {
+      state.quizInputs[key] = val;
+      delete state.quizResults[key];
+    }
+
+    function checkQuizAnswers(checks) {
+      let allCorrect = true;
+      checks.forEach(({ key, expected }) => {
+        const raw = state.quizInputs[key];
+        const parsed = parseFloat(raw);
+        if (!isNaN(parsed) && Math.abs(parsed - expected) <= 0.015) {
+          state.quizResults[key] = 'correct';
+        } else {
+          state.quizResults[key] = 'incorrect';
+          allCorrect = false;
+        }
+      });
+
+      renderWorkspace();
+      if (allCorrect) {
+        showToast('Spot on! Every component matches the matrix multiplication.', 'success');
+      } else {
+        showToast('Not quite — check the highlighted row(s) and try again!', 'error');
+      }
+    }
+
+    function shuffleNeighbors() {
+      if (state.neighborOrder.length <= 1) return;
+      // Rotate/shuffle so the visual order visibly changes every click
+      const copy = [...state.neighborOrder];
+      const first = copy.shift();
+      copy.push(first);
+      state.neighborOrder = copy;
+      renderWorkspace();
+      showToast(`Reordered neighbors to [${state.neighborOrder.join(', ')}] — notice m_${state.targetNode} stays identical!`);
+    }
+
+    function setAggOperator(op) {
+      state.aggOperator = op;
+      state.quizResults = {};
+      renderWorkspace();
+    }
+
+    function setLayerStep(step) {
+      state.layerStep = step;
+      state.quizResults = {};
+      renderGraph();
+      renderWorkspace();
+    }
+
+    function permuteCityRows() {
+      const arr = [...state.eqvOrder];
+      // Fisher-Yates shuffle ensuring a different permutation
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      if (arr.join('') === state.eqvOrder.join('')) {
+        [arr[0], arr[1]] = [arr[1], arr[0]];
+      }
+      state.eqvOrder = arr;
+      renderWorkspace();
+      showToast(`Permuted city rows to [${arr.join(', ')}] — forecasts moved in lockstep!`);
+    }
+
+    function resetPermutation() {
+      state.eqvOrder = ['A', 'B', 'C', 'D'];
+      renderWorkspace();
+    }
+
+    function resetNetwork() {
+      state.nodes = JSON.parse(JSON.stringify(DEFAULT_NODES));
+      state.edges = JSON.parse(JSON.stringify(DEFAULT_EDGES));
+      state.targetNode = 'A';
+      state.selectedSender = 'B';
+      state.layerStep = 1;
+      state.aggOperator = 'sum';
+      state.eqvOrder = ['A', 'B', 'C', 'D'];
+      state.quizInputs = {};
+      state.quizResults = {};
+      syncTargetNeighbors();
+      renderAll();
+      showToast('Reset network to original Ireland weather station values.');
+    }
+
+    function renderAll() {
+      renderGraph();
+      renderControls();
+      renderWorkspace();
+    }
+
+    // Initialize on load
+    window.onload = function () {
+      syncTargetNeighbors();
+      renderAll();
+    };
+  </script>
+</body>
+</html>

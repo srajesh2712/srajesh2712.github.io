@@ -1,0 +1,2307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Feature Scaling &amp; Gradient Descent — Weather Temperature Lab</title>
+<style>
+  :root {
+    --bg: #f4f7f8;
+    --surface: #ffffff;
+    --surface-alt: #eef3f4;
+    --border: #d2dde0;
+    --text: #132327;
+    --text-muted: #4b6167;
+    --accent: #0d9488;
+    --accent-hover: #0f766e;
+    --accent-soft: rgba(13, 148, 136, 0.14);
+    --warn-bg: #fef2f2;
+    --warn-border: #ef4444;
+    --warn-text: #991b1b;
+    --ok-bg: #ecfdf5;
+    --ok-border: #10b981;
+    --ok-text: #065f46;
+    --focus-ring: 0 0 0 3px rgba(13, 148, 136, 0.45);
+    --shadow: 0 2px 10px rgba(15, 35, 42, 0.06);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0c1417;
+      --surface: #131f24;
+      --surface-alt: #1a2a31;
+      --border: #283d46;
+      --text: #e6f0f2;
+      --text-muted: #93abb2;
+      --accent: #2dd4bf;
+      --accent-hover: #5eead4;
+      --accent-soft: rgba(45, 212, 191, 0.16);
+      --warn-bg: rgba(127, 29, 29, 0.42);
+      --warn-border: #f87171;
+      --warn-text: #fecaca;
+      --ok-bg: rgba(6, 78, 59, 0.45);
+      --ok-border: #34d399;
+      --ok-text: #a7f3d0;
+      --focus-ring: 0 0 0 3px rgba(45, 212, 191, 0.45);
+      --shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+    }
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    background: var(--bg);
+    color: var(--text);
+  }
+
+  .container {
+    max-width: 1380px;
+    margin: 0 auto;
+    padding: 16px;
+  }
+
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  h1 {
+    margin: 0 0 4px 0;
+    font-size: 1.45rem;
+    line-height: 1.25;
+  }
+
+  .subtitle {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.95rem;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    box-shadow: var(--shadow);
+    margin-bottom: 16px;
+  }
+
+  /* Presets bar */
+  .presets-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .presets-label {
+    font-weight: 600;
+    font-size: 0.92rem;
+    color: var(--text-muted);
+    margin-right: 4px;
+  }
+
+  button, select {
+    font-family: inherit;
+    font-size: 14px;
+    min-height: 38px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    color: var(--text);
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, transform 0.05s;
+  }
+
+  button:hover, select:hover {
+    border-color: var(--accent);
+  }
+
+  button:active {
+    transform: translateY(1px);
+  }
+
+  button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  button.primary {
+    background: var(--accent);
+    color: #06211f;
+    font-weight: 600;
+    border-color: var(--accent);
+  }
+
+  button.primary:hover {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+  }
+
+  button.preset-btn {
+    background: var(--surface);
+    font-weight: 500;
+  }
+
+  button.preset-btn.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  /* Controls grid */
+  .controls-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+    gap: 12px 16px;
+    align-items: end;
+  }
+
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .control-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .control-val {
+    font-variant-numeric: tabular-nums;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    height: 28px;
+    accent-color: var(--accent);
+    cursor: pointer;
+    margin: 0;
+  }
+
+  .transport-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+
+  .checkbox-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    cursor: pointer;
+    min-height: 38px;
+    padding: 4px 8px;
+    border-radius: 8px;
+    user-select: none;
+  }
+
+  .checkbox-label input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  .spacer {
+    flex: 1 1 auto;
+  }
+
+  /* Teaching collapsible */
+  details.teaching-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 16px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+  }
+
+  details.teaching-box summary {
+    font-weight: 600;
+    cursor: pointer;
+    padding: 4px 0;
+    color: var(--accent);
+    list-style-position: inside;
+  }
+
+  .teaching-content {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 16px;
+    font-size: 14.5px;
+  }
+
+  .formula-box {
+    background: var(--surface-alt);
+    border-left: 3px solid var(--accent);
+    padding: 10px 12px;
+    border-radius: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13.5px;
+    margin-top: 6px;
+  }
+
+  /* Main 2-panel comparison */
+  .panels-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+
+  @media (max-width: 900px) {
+    .panels-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .panel-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .panel-title {
+    margin: 0;
+    font-size: 1.15rem;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    border: 1px solid transparent;
+  }
+
+  .badge.neutral {
+    background: var(--surface-alt);
+    border-color: var(--border);
+    color: var(--text-muted);
+  }
+
+  .badge.warn {
+    background: var(--warn-bg);
+    border-color: var(--warn-border);
+    color: var(--warn-text);
+  }
+
+  .badge.ok {
+    background: var(--ok-bg);
+    border-color: var(--ok-border);
+    color: var(--ok-text);
+  }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  @media (max-width: 460px) {
+    .stats-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  .stat-cell {
+    background: var(--surface-alt);
+    border-radius: 8px;
+    padding: 7px 10px;
+  }
+
+  .stat-k {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .stat-v {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 14px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hessian-note {
+    font-size: 13.5px;
+    color: var(--text-muted);
+    background: var(--surface-alt);
+    padding: 8px 10px;
+    border-radius: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .hessian-note strong {
+    color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  .canvas-wrap {
+    position: relative;
+    width: 100%;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: #101622;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    touch-action: manipulation;
+  }
+
+  .contour-canvas {
+    cursor: crosshair;
+  }
+
+  .legend-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 13px;
+    color: var(--text-muted);
+    align-items: center;
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .dot-red {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ef4444;
+    border: 1.5px solid #ffffff;
+    display: inline-block;
+  }
+
+  .dot-white {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 1.5px solid #111827;
+    display: inline-block;
+  }
+
+  .star-icon {
+    color: #ffffff;
+    text-shadow: 0 0 3px #000;
+    font-size: 14px;
+    line-height: 1;
+  }
+
+  .arrow-icon {
+    color: #38bdf8;
+    font-weight: 700;
+  }
+
+  .sub-charts-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .chart-caption {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+
+  .panel-lr-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--surface-alt);
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 13.5px;
+  }
+
+  .panel-lr-bar input[type="range"] {
+    max-width: 180px;
+  }
+
+  .hidden {
+    display: none !important;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>Why Feature Scaling Makes Gradient Descent Converge</h1>
+      <p class="subtitle">Weather model: predicting air temperature <em>y</em> (&deg;C) from an elevation / pressure-style reading <em>x</em> via <code>y&#770; = w&middot;x + b</code></p>
+    </div>
+    <button id="btnNewData" type="button" title="Generate a fresh synthetic weather dataset">New data</button>
+  </header>
+
+  <!-- Teaching Collapsible -->
+  <details class="teaching-box" open>
+    <summary>What am I seeing? &amp; How to convert scaled weights back to original units</summary>
+    <div class="teaching-content">
+      <div>
+        <strong>What am I seeing?</strong>
+        <p style="margin: 6px 0 0 0;">
+          When raw feature values <em>x</em> sit around hundreds of units (like elevation in metres or pressure in hPa), changing weight <em>w</em> shifts predictions 100&times; faster than changing bias <em>b</em>, stretching the RMSE loss surface into a steep, narrow canyon. Because <em>x</em> is also far from zero, <em>w</em> and <em>b</em> trade off against each other, tilting that canyon diagonally so a single learning rate either crawls along the valley floor or bounces wildly across the walls. Standardising <em>x</em> (subtracting its mean &mu; and dividing by its standard deviation &sigma;) centres the data at zero with unit spread, turning the canyon into a nearly round bowl where gradient descent marches straight to the minimum. Click anywhere on either contour plot to test a new starting point.
+        </p>
+      </div>
+      <div>
+        <strong>Convert back to original units</strong>
+        <p style="margin: 6px 0 0 0;">
+          When trained on transformed inputs <code>x_scaled = (x &minus; &mu;) / &sigma;</code>, the model learns <code>y&#770; = w_scaled &middot; x_scaled + b_scaled</code>. To deploy the line on raw sensor readings without transforming inputs at runtime:
+        </p>
+        <div class="formula-box" id="conversionFormulaBox">
+          w_orig = w_scaled / &sigma;<br />
+          b_orig = b_scaled &minus; (w_scaled &middot; &mu;) / &sigma;
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <!-- Shared Controls -->
+  <section class="card" aria-label="Simulation controls">
+    <div class="presets-row">
+      <span class="presets-label">Preset scenarios:</span>
+      <button type="button" class="preset-btn" data-preset="stalls">1. Raw at a safe rate: crawls</button>
+      <button type="button" class="preset-btn" data-preset="diverges">2. Same rate on both: raw diverges</button>
+      <button type="button" class="preset-btn" data-preset="fast">3. Each at its best rate</button>
+      <button type="button" class="preset-btn" data-preset="scaleOnly">4. Scale only: tilted valley</button>
+    </div>
+
+    <div class="controls-grid">
+      <div class="control-group">
+        <label class="control-label" for="sliderLR">
+          <span>Shared learning rate (&alpha;)</span>
+          <span class="control-val" id="valLR">0.00100</span>
+        </label>
+        <input id="sliderLR" type="range" min="-6" max="0.2" step="0.01" value="-3" />
+      </div>
+
+      <div class="control-group">
+        <label class="control-label" for="sliderSteps">
+          <span>Max steps (target)</span>
+          <span class="control-val" id="valSteps">120</span>
+        </label>
+        <input id="sliderSteps" type="range" min="1" max="500" step="1" value="120" />
+      </div>
+
+      <div class="control-group">
+        <label class="control-label" for="sliderScale">
+          <span>Input scale multiplier (x)</span>
+          <span class="control-val" id="valScale">10&times; (&mu;&approx;300)</span>
+        </label>
+        <input id="sliderScale" type="range" min="1" max="100" step="1" value="10" />
+      </div>
+
+      <div class="control-group">
+        <label class="control-label" for="selectScaling">
+          <span>Right-panel scaling method</span>
+        </label>
+        <select id="selectScaling">
+          <option value="standardise" selected>Standardise (both: (x &minus; &mu;) / &sigma;)</option>
+          <option value="scale">Scale only (divide by &sigma;)</option>
+          <option value="centre">Centre only (subtract &mu;)</option>
+          <option value="none">None (raw inputs)</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label class="control-label" for="sliderN">
+          <span>Data points (n)</span>
+          <span class="control-val" id="valN">40</span>
+        </label>
+        <input id="sliderN" type="range" min="15" max="120" step="5" value="40" />
+      </div>
+
+      <div class="control-group">
+        <label class="control-label" for="sliderNoise">
+          <span>Temperature noise (&deg;C)</span>
+          <span class="control-val" id="valNoise">1.2 &deg;C</span>
+        </label>
+        <input id="sliderNoise" type="range" min="0.2" max="4.0" step="0.1" value="1.2" />
+      </div>
+    </div>
+
+    <div class="transport-row">
+      <button type="button" class="primary" id="btnPlay">Play</button>
+      <button type="button" id="btnStep">Step (+1)</button>
+      <button type="button" id="btnReset">Reset path</button>
+
+      <label class="control-label" for="selectSpeed" style="gap:6px; margin-left: 4px;">
+        <span>Speed:</span>
+        <select id="selectSpeed" aria-label="Playback speed">
+          <option value="1">1&times;</option>
+          <option value="3" selected>3&times;</option>
+          <option value="8">8&times;</option>
+        </select>
+      </label>
+
+      <span class="spacer"></span>
+
+      <label class="checkbox-label">
+        <input type="checkbox" id="chkSameLR" checked />
+        <span>Same learning rate on both panels</span>
+      </label>
+
+      <button type="button" id="btnAutoLR" title="Pick near-optimal safe learning rate (1.6 / largest eigenvalue of the MSE Hessian, which keeps each step below the 2 / largest eigenvalue stability limit) independently for each panel">Auto-pick best &alpha; per panel</button>
+    </div>
+  </section>
+
+  <!-- Two Side-by-Side Panels -->
+  <main class="panels-grid">
+    <!-- Left Panel: Raw -->
+    <section class="panel" id="panelRaw" aria-label="Raw inputs panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Raw inputs</h2>
+        <span class="badge neutral" id="badgeRaw">Ready</span>
+      </div>
+
+      <div class="panel-lr-bar" id="lrBarRaw">
+        <span>Raw learning rate &alpha;: <strong id="valLrRaw">0.00100</strong></span>
+        <input id="sliderLrRaw" type="range" min="-7" max="0.2" step="0.01" value="-3" aria-label="Raw panel learning rate" />
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-cell">
+          <div class="stat-k">Current w</div>
+          <div class="stat-v" id="statWRaw">0.0000</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-k">Current b (&deg;C)</div>
+          <div class="stat-v" id="statBRaw">0.00</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-k">RMSE (&deg;C)</div>
+          <div class="stat-v" id="statRmseRaw">0.00</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-k">Steps taken</div>
+          <div class="stat-v" id="statStepsRaw">0</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-k">Min RMSE</div>
+          <div class="stat-v" id="statMinRmseRaw">0.00</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-k">Learning rate &alpha;</div>
+          <div class="stat-v" id="statAlphaRaw">1.0e-3</div>
+        </div>
+      </div>
+
+      <div class="hessian-note">
+        <span>Condition number &kappa;: <strong id="condRaw">1.0</strong></span>
+        <span>The higher this number, the longer and narrower the valley.</span>
+      </div>
+
+      <div>
+        <div class="canvas-wrap">
+          <canvas id="contourRaw" class="contour-canvas" width="580" height="440"></canvas>
+        </div>
+        <div class="legend-strip" style="margin-top:6px;">
+          <span class="legend-item"><span class="dot-red"></span> Start</span>
+          <span class="legend-item"><span class="dot-white"></span> GD path</span>
+          <span class="legend-item"><span class="star-icon">&#9733;</span> Least-squares min</span>
+          <span class="legend-item"><span class="arrow-icon">&#8599;</span> Hessian axes</span>
+          <span style="margin-left:auto; font-size:12.5px;">Click contour to move start</span>
+        </div>
+      </div>
+
+      <div class="sub-charts-grid">
+        <div>
+          <div class="chart-caption">Weather fit: Temperature (&deg;C) vs Raw Feature <em>x</em></div>
+          <div class="canvas-wrap">
+            <canvas id="scatterRaw" width="580" height="205"></canvas>
+          </div>
+        </div>
+        <div>
+          <div class="chart-caption">Convergence: RMSE (&deg;C) vs Iteration</div>
+          <div class="canvas-wrap">
+            <canvas id="lossRaw" width="580" height="175"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Panel: Scaled / Standardised -->
+    <section class="panel" id="panelScaled" aria-label="Scaled inputs panel">
+      <div class="panel-header">
+        <h2 class="panel-title" id="titleScaled">Standardised inputs</h2>
+        <span class="badge neutral" id="badgeScaled">Ready</span>
+      </div>
+
+      <div class="panel-lr-bar" id="lrBarScaled">
+        <span>Scaled learning rate &alpha;: <strong id="valLrScaled">0.00100</strong></span>
+        <input id="sliderLrScaled" type="range" min="-7" max="0.2" step="0.01" value="-3" aria-label="Scaled panel learning rate" />
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-cell">
+          <div class="stat-k">Current w (scaled)</div>
+          <div class="stat-v" id="statWScaled">0.0000</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-k">Current b (scaled)</div>
+          <div class="stat-v" id="statBScaled">0.00</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-k">RMSE (&deg;C)</div>
+          <div class="stat-v" id="statRmseScaled">0.00</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-k">Steps taken</div>
+          <div class="stat-v" id="statStepsScaled">0</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-k">Equivalent raw (w, b)</div>
+          <div class="stat-v" id="statEquivRaw" style="font-size:12.5px;">0.00, 0.0</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-k">Learning rate &alpha;</div>
+          <div class="stat-v" id="statAlphaScaled">1.0e-3</div>
+        </div>
+      </div>
+
+      <div class="hessian-note">
+        <span>Condition number &kappa;: <strong id="condScaled">1.0</strong></span>
+        <span>The higher this number, the longer and narrower the valley.</span>
+      </div>
+
+      <div>
+        <div class="canvas-wrap">
+          <canvas id="contourScaled" class="contour-canvas" width="580" height="440"></canvas>
+        </div>
+        <div class="legend-strip" style="margin-top:6px;">
+          <span class="legend-item"><span class="dot-red"></span> Start</span>
+          <span class="legend-item"><span class="dot-white"></span> GD path</span>
+          <span class="legend-item"><span class="star-icon">&#9733;</span> Least-squares min</span>
+          <span class="legend-item"><span class="arrow-icon">&#8599;</span> Hessian axes</span>
+          <span style="margin-left:auto; font-size:12.5px;">Click contour to move start</span>
+        </div>
+      </div>
+
+      <div class="sub-charts-grid">
+        <div>
+          <div class="chart-caption" id="scatterCaptionScaled">Weather fit: Temperature (&deg;C) vs Standardised <em>x</em></div>
+          <div class="canvas-wrap">
+            <canvas id="scatterScaled" width="580" height="205"></canvas>
+          </div>
+        </div>
+        <div>
+          <div class="chart-caption">Convergence: RMSE (&deg;C) vs Iteration</div>
+          <div class="canvas-wrap">
+            <canvas id="lossScaled" width="580" height="175"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+/* ============================================================================
+   1. PURE MATHS & OPTIMISATION ENGINE (Completely separated from DOM/Canvas)
+   ============================================================================ */
+const MathEngine = (() => {
+  // Deterministic Mulberry32 PRNG so "New data" and fixed seeds are reproducible
+  function createRng(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // Box-Muller standard normal sample
+  function randNormal(rng) {
+    let u = 0, v = 0;
+    while (u === 0) u = rng();
+    while (v === 0) v = rng();
+    return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+  }
+
+  /**
+   * Generate synthetic weather dataset:
+   * Base x represents elevation/pressure reading around mean = 30 * scale, std = 4.5 * scale.
+   * True temperature decreases gently with elevation/reading:
+   *   y = w_true * x + b_true + noise
+   * where w_true = -0.65 / scale (so temperature always spans ~10°C to 26°C regardless of scale).
+   */
+  function generateWeatherData({ n, noiseStd, scale, seed }) {
+    const rng = createRng(seed);
+    const meanTarget = 30.0 * scale;
+    const stdTarget = 4.5 * scale;
+    const wTrue = -0.65 / scale;
+    const bTrue = 37.5;
+
+    const x = new Float64Array(n);
+    const y = new Float64Array(n);
+
+    for (let i = 0; i < n; i++) {
+      const xi = meanTarget + stdTarget * randNormal(rng);
+      const yi = wTrue * xi + bTrue + noiseStd * randNormal(rng);
+      x[i] = xi;
+      y[i] = yi;
+    }
+
+    return { x, y, wTrue, bTrue, scale };
+  }
+
+  function mean(arr) {
+    let s = 0;
+    for (let i = 0; i < arr.length; i++) s += arr[i];
+    return s / arr.length;
+  }
+
+  function std(arr, mu) {
+    let s = 0;
+    for (let i = 0; i < arr.length; i++) {
+      const d = arr[i] - mu;
+      s += d * d;
+    }
+    return Math.sqrt(s / arr.length) || 1;
+  }
+
+  /**
+   * Transform feature x according to method:
+   *   'none':        x' = x                 (shift = 0, div = 1)
+   *   'centre':      x' = x - mu            (shift = mu, div = 1)
+   *   'scale':       x' = x / sigma         (shift = 0, div = sigma)
+   *   'standardise': x' = (x - mu) / sigma  (shift = mu, div = sigma)
+   *
+   * Because x' = (x - shift) / div, parameters map cleanly between raw and transformed space:
+   *   w_raw = w_trans / div
+   *   b_raw = b_trans - (w_trans * shift) / div
+   *   w_trans = w_raw * div
+   *   b_trans = b_raw + w_raw * shift
+   */
+  function transformFeature(xRaw, method) {
+    const mu = mean(xRaw);
+    const sigma = std(xRaw, mu);
+    let shift = 0;
+    let div = 1;
+
+    if (method === "centre") {
+      shift = mu;
+      div = 1;
+    } else if (method === "scale") {
+      shift = 0;
+      div = sigma;
+    } else if (method === "standardise") {
+      shift = mu;
+      div = sigma;
+    }
+
+    const xTrans = new Float64Array(xRaw.length);
+    for (let i = 0; i < xRaw.length; i++) {
+      xTrans[i] = (xRaw[i] - shift) / div;
+    }
+
+    return { x: xTrans, mu, sigma, shift, div, method };
+  }
+
+  function rawToTransformed(wRaw, bRaw, transform) {
+    return {
+      w: wRaw * transform.div,
+      b: bRaw + wRaw * transform.shift
+    };
+  }
+
+  function transformedToRaw(wTrans, bTrans, transform) {
+    return {
+      w: wTrans / transform.div,
+      b: bTrans - (wTrans * transform.shift) / transform.div
+    };
+  }
+
+  // Compute MSE and RMSE for y_hat = w * x + b
+  function computeLoss(x, y, w, b) {
+    const n = x.length;
+    let sumSq = 0;
+    for (let i = 0; i < n; i++) {
+      const err = (w * x[i] + b) - y[i];
+      sumSq += err * err;
+    }
+    const mse = sumSq / n;
+    return { mse, rmse: Math.sqrt(mse) };
+  }
+
+  // Exact gradients of MSE:
+  //   dMSE/dw = (2/n) * sum((y_hat - y) * x)
+  //   dMSE/db = (2/n) * sum(y_hat - y)
+  function computeGradients(x, y, w, b) {
+    const n = x.length;
+    let gradW = 0;
+    let gradB = 0;
+    for (let i = 0; i < n; i++) {
+      const err = (w * x[i] + b) - y[i];
+      gradW += err * x[i];
+      gradB += err;
+    }
+    const factor = 2 / n;
+    return {
+      dw: factor * gradW,
+      db: factor * gradB
+    };
+  }
+
+  // Closed-form ordinary least squares solution (w*, b*)
+  function solveOLS(x, y) {
+    const n = x.length;
+    const mx = mean(x);
+    const my = mean(y);
+    let num = 0;
+    let den = 0;
+    for (let i = 0; i < n; i++) {
+      const dx = x[i] - mx;
+      const dy = y[i] - my;
+      num += dx * dy;
+      den += dx * dx;
+    }
+    const wStar = den > 1e-15 ? num / den : 0;
+    const bStar = my - wStar * mx;
+    const { mse, rmse } = computeLoss(x, y, wStar, bStar);
+    return { wStar, bStar, minMse: mse, minRmse: rmse };
+  }
+
+  /**
+   * Hessian of MSE = (1/n) sum((w*x_i + b - y_i)^2):
+   *   H = [ 2*mean(x^2)   2*mean(x) ]
+   *       [ 2*mean(x)     2         ]
+   * Eigenvalues & eigenvectors of symmetric 2x2 matrix [a, c; c, d]:
+   */
+  function analyzeHessian(x) {
+    const n = x.length;
+    let sumX = 0;
+    let sumX2 = 0;
+    for (let i = 0; i < n; i++) {
+      sumX += x[i];
+      sumX2 += x[i] * x[i];
+    }
+    const a = 2 * (sumX2 / n);
+    const c = 2 * (sumX / n);
+    const d = 2;
+
+    const trace = a + d;
+    const disc = Math.sqrt(Math.max(0, (a - d) * (a - d) + 4 * c * c));
+    const lambdaMax = 0.5 * (trace + disc);
+    const lambdaMin = Math.max(1e-12, 0.5 * (trace - disc));
+    const conditionNumber = lambdaMax / lambdaMin;
+
+    // Eigenvector for lambdaMax (steepest curvature direction)
+    let vx1, vy1;
+    if (Math.abs(c) > 1e-12) {
+      vx1 = lambdaMax - d;
+      vy1 = c;
+    } else if (a >= d) {
+      vx1 = 1;
+      vy1 = 0;
+    } else {
+      vx1 = 0;
+      vy1 = 1;
+    }
+    const norm1 = Math.hypot(vx1, vy1) || 1;
+    vx1 /= norm1;
+    vy1 /= norm1;
+
+    // Orthogonal eigenvector for lambdaMin (shallowest valley direction)
+    const vx2 = -vy1;
+    const vy2 = vx1;
+
+    // Stability needs alpha < 2 / lambdaMax. The exact optimum is 2 / (lambdaMax + lambdaMin),
+    // but 1.6 / lambdaMax is close to it for ill-conditioned problems and stays safely below the limit.
+    const bestAlpha = 1.6 / lambdaMax;
+
+    return {
+      lambdaMax,
+      lambdaMin,
+      conditionNumber,
+      vecMax: { x: vx1, y: vy1 },
+      vecMin: { x: vx2, y: vy2 },
+      bestAlpha
+    };
+  }
+
+  /**
+   * Choose sensible axis ranges around (wStar, bStar) and the start point (w0, b0)
+   * so that the minimum, start point, and valley shape are clearly framed.
+   */
+  function computeViewport(wStar, bStar, w0, b0, x) {
+    const sx = std(x, mean(x));
+    // Natural curvature radii: changing w by deltaY/sx or b by deltaY changes RMSE noticeably
+    const baseSpanW = Math.max(Math.abs(wStar) * 1.4, 14 / Math.max(sx, 1e-6), Math.abs(w0 - wStar) * 1.45, 0.02);
+    const baseSpanB = Math.max(Math.abs(bStar) * 0.65, 16, Math.abs(b0 - bStar) * 1.45);
+
+    const centerW = 0.55 * wStar + 0.45 * w0;
+    const centerB = 0.55 * bStar + 0.45 * b0;
+
+    return {
+      wMin: centerW - baseSpanW,
+      wMax: centerW + baseSpanW,
+      bMin: centerB - baseSpanB,
+      bMax: centerB + baseSpanB
+    };
+  }
+
+  // Evaluate RMSE on a 120 x 120 grid for filled contours + marching-squares contour lines
+  function evaluateContourGrid(x, y, viewport, gridSize = 120) {
+    const { wMin, wMax, bMin, bMax } = viewport;
+    const values = new Float64Array(gridSize * gridSize);
+    let minVal = Infinity;
+    let maxVal = -Infinity;
+
+    // Precompute sums for O(1) RMSE evaluation per grid cell instead of O(n)
+    const n = x.length;
+    let sx = 0, sy = 0, sxx = 0, sxy = 0, syy = 0;
+    for (let i = 0; i < n; i++) {
+      const xi = x[i];
+      const yi = y[i];
+      sx += xi;
+      sy += yi;
+      sxx += xi * xi;
+      sxy += xi * yi;
+      syy += yi * yi;
+    }
+
+    for (let row = 0; row < gridSize; row++) {
+      // row 0 at top (bMax), row gridSize-1 at bottom (bMin)
+      const fb = row / (gridSize - 1);
+      const b = bMax - fb * (bMax - bMin);
+      for (let col = 0; col < gridSize; col++) {
+        const fw = col / (gridSize - 1);
+        const w = wMin + fw * (wMax - wMin);
+
+        // Exact algebraic expansion of (1/n) * sum((w*x_i + b - y_i)^2)
+        const sumSq =
+          w * w * sxx +
+          n * b * b +
+          syy +
+          2 * w * b * sx -
+          2 * w * sxy -
+          2 * b * sy;
+        const rmse = Math.sqrt(Math.max(0, sumSq / n));
+        values[row * gridSize + col] = rmse;
+        if (rmse < minVal) minVal = rmse;
+        if (rmse > maxVal) maxVal = rmse;
+      }
+    }
+
+    return { values, gridSize, minVal, maxVal, viewport };
+  }
+
+  // Advance one gradient descent step on MSE
+  function stepGradientDescent(state, x, y, alpha, minRmse) {
+    if (state.diverged) return state;
+
+    const current = state.path[state.path.length - 1];
+    const { dw, db } = computeGradients(x, y, current.w, current.b);
+    const nextW = current.w - alpha * dw;
+    const nextB = current.b - alpha * db;
+    const { rmse } = computeLoss(x, y, nextW, nextB);
+
+    const stepNum = state.path.length;
+    const diverged = !Number.isFinite(rmse) || !Number.isFinite(nextW) || !Number.isFinite(nextB) || rmse > 1e6;
+
+    const nextPoint = { w: nextW, b: nextB, rmse: diverged ? Infinity : rmse };
+    state.path.push(nextPoint);
+    state.diverged = diverged;
+
+    if (!diverged && state.convergedStep === null && rmse <= minRmse * 1.01) {
+      state.convergedStep = stepNum;
+    }
+
+    return state;
+  }
+
+  return {
+    generateWeatherData,
+    transformFeature,
+    rawToTransformed,
+    transformedToRaw,
+    computeLoss,
+    solveOLS,
+    analyzeHessian,
+    computeViewport,
+    evaluateContourGrid,
+    stepGradientDescent
+  };
+})();
+
+/* ============================================================================
+   2. VIRIDIS-LIKE COLOUR MAP & CANVAS RENDERER (Pure drawing code)
+   ============================================================================ */
+const Renderer = (() => {
+  // Viridis perceptually uniform colour stops (colour-blind safe)
+  const VIRIDIS_STOPS = [
+    [0.00, [68, 1, 84]],
+    [0.13, [72, 40, 120]],
+    [0.25, [62, 74, 137]],
+    [0.38, [49, 104, 142]],
+    [0.50, [38, 130, 142]],
+    [0.63, [31, 158, 137]],
+    [0.75, [53, 183, 121]],
+    [0.88, [109, 205, 89]],
+    [1.00, [253, 231, 37]]
+  ];
+
+  function viridisRGB(t) {
+    const clamped = Math.max(0, Math.min(1, t));
+    for (let i = 0; i < VIRIDIS_STOPS.length - 1; i++) {
+      const [t0, c0] = VIRIDIS_STOPS[i];
+      const [t1, c1] = VIRIDIS_STOPS[i + 1];
+      if (clamped >= t0 && clamped <= t1) {
+        const f = (clamped - t0) / (t1 - t0);
+        return [
+          Math.round(c0[0] + f * (c1[0] - c0[0])),
+          Math.round(c0[1] + f * (c1[1] - c0[1])),
+          Math.round(c0[2] + f * (c1[2] - c0[2]))
+        ];
+      }
+    }
+    return VIRIDIS_STOPS[VIRIDIS_STOPS.length - 1][1];
+  }
+
+  function isDarkMode() {
+    return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  }
+
+  function getThemeColors() {
+    const dark = isDarkMode();
+    return {
+      bg: dark ? "#10191e" : "#f8fbfc",
+      plotBg: dark ? "#0d1519" : "#ffffff",
+      grid: dark ? "rgba(255,255,255,0.09)" : "rgba(15,23,42,0.09)",
+      text: dark ? "#e2eef1" : "#132327",
+      muted: dark ? "#93abb2" : "#4b6167",
+      accent: dark ? "#2dd4bf" : "#0d9488",
+      pointFill: dark ? "rgba(94, 234, 212, 0.78)" : "rgba(13, 148, 136, 0.75)",
+      pointStroke: dark ? "#0f172a" : "#ffffff",
+      olsLine: dark ? "rgba(255, 255, 255, 0.35)" : "rgba(15, 23, 42, 0.28)",
+      fitLine: "#f97316"
+    };
+  }
+
+  function formatTick(val) {
+    const abs = Math.abs(val);
+    if (abs === 0) return "0";
+    if (abs >= 1000 || abs < 0.01) return val.toExponential(1);
+    if (abs >= 10) return val.toFixed(1);
+    if (abs >= 1) return val.toFixed(2);
+    return val.toFixed(3);
+  }
+
+  // Layout constants for contour plot so mouse clicks map accurately back to (w, b)
+  const CONTOUR_PAD = { left: 66, right: 78, top: 18, bottom: 44 };
+
+  function getContourPlotRect(canvas) {
+    return {
+      x: CONTOUR_PAD.left,
+      y: CONTOUR_PAD.top,
+      w: canvas.width - CONTOUR_PAD.left - CONTOUR_PAD.right,
+      h: canvas.height - CONTOUR_PAD.top - CONTOUR_PAD.bottom
+    };
+  }
+
+  function pixelToData(canvas, px, py, viewport) {
+    const rect = getContourPlotRect(canvas);
+    const fx = Math.max(0, Math.min(1, (px - rect.x) / rect.w));
+    const fy = Math.max(0, Math.min(1, (py - rect.y) / rect.h));
+    return {
+      w: viewport.wMin + fx * (viewport.wMax - viewport.wMin),
+      b: viewport.bMax - fy * (viewport.bMax - viewport.bMin)
+    };
+  }
+
+  function dataToPixel(rect, w, b, viewport) {
+    const fx = (w - viewport.wMin) / (viewport.wMax - viewport.wMin);
+    const fy = (viewport.bMax - b) / (viewport.bMax - viewport.bMin);
+    return {
+      x: rect.x + fx * rect.w,
+      y: rect.y + fy * rect.h
+    };
+  }
+
+  // Draw a 5-point star
+  function drawStar(ctx, cx, cy, outerR, innerR) {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const angle = -Math.PI / 2 + (i * Math.PI) / 5;
+      const r = i % 2 === 0 ? outerR : innerR;
+      const x = cx + Math.cos(angle) * r;
+      const y = cy + Math.sin(angle) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+  }
+
+  // Draw small arrow for Hessian principal eigenvectors
+  function drawArrow(ctx, x1, y1, x2, y2, color) {
+    const headLen = 7;
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
+    ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /**
+   * Render filled contour plot of RMSE over (w, b), thin white contour lines,
+   * viridis colour bar labelled "RMSE (degC)", Hessian principal axes,
+   * red start dot, white star minimum, and white GD trajectory.
+   */
+  function drawContourPlot(canvas, contourData, ols, hessian, path, diverged) {
+    const ctx = canvas.getContext("2d");
+    const theme = getThemeColors();
+    const rect = getContourPlotRect(canvas);
+    const { values, gridSize, minVal, maxVal, viewport } = contourData;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = theme.bg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // 1. Render 120 x 120 heatmap via offscreen imageData with non-linear sqrt compression
+    // so valley floor details remain crisp even when outer corners have huge RMSE
+    const off = document.createElement("canvas");
+    off.width = gridSize;
+    off.height = gridSize;
+    const offCtx = off.getContext("2d");
+    const imgData = offCtx.createImageData(gridSize, gridSize);
+    const data = imgData.data;
+
+    const span = Math.max(1e-6, maxVal - minVal);
+    for (let i = 0; i < gridSize * gridSize; i++) {
+      const norm = Math.pow((values[i] - minVal) / span, 0.55);
+      const [r, g, b] = viridisRGB(norm);
+      const idx = i * 4;
+      data[idx] = r;
+      data[idx + 1] = g;
+      data[idx + 2] = b;
+      data[idx + 3] = 255;
+    }
+    offCtx.putImageData(imgData, 0, 0);
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(off, rect.x, rect.y, rect.w, rect.h);
+
+    // 2. Thin white contour lines via Marching Squares
+    const numLevels = 12;
+    const levels = [];
+    for (let k = 1; k <= numLevels; k++) {
+      const frac = Math.pow(k / (numLevels + 1), 1.65);
+      levels.push(minVal + frac * span);
+    }
+
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.34)";
+    ctx.lineWidth = 1;
+    const cellW = rect.w / (gridSize - 1);
+    const cellH = rect.h / (gridSize - 1);
+
+    for (let l = 0; l < levels.length; l++) {
+      const iso = levels[l];
+      ctx.beginPath();
+      for (let r = 0; r < gridSize - 1; r++) {
+        const y0 = rect.y + r * cellH;
+        const y1 = y0 + cellH;
+        for (let c = 0; c < gridSize - 1; c++) {
+          const v00 = values[r * gridSize + c];
+          const v10 = values[r * gridSize + c + 1];
+          const v11 = values[(r + 1) * gridSize + c + 1];
+          const v01 = values[(r + 1) * gridSize + c];
+
+          const mask =
+            (v00 >= iso ? 1 : 0) |
+            (v10 >= iso ? 2 : 0) |
+            (v11 >= iso ? 4 : 0) |
+            (v01 >= iso ? 8 : 0);
+
+          if (mask === 0 || mask === 15) continue;
+
+          const x0 = rect.x + c * cellW;
+          const x1 = x0 + cellW;
+
+          const interp = (va, vb) => {
+            const denom = vb - va;
+            return Math.abs(denom) < 1e-12 ? 0.5 : (iso - va) / denom;
+          };
+
+          const topX = x0 + interp(v00, v10) * cellW;
+          const rightY = y0 + interp(v10, v11) * cellH;
+          const botX = x0 + interp(v01, v11) * cellW;
+          const leftY = y0 + interp(v00, v01) * cellH;
+
+          switch (mask) {
+            case 1: case 14:
+              ctx.moveTo(x0, leftY); ctx.lineTo(topX, y0); break;
+            case 2: case 13:
+              ctx.moveTo(topX, y0); ctx.lineTo(x1, rightY); break;
+            case 4: case 11:
+              ctx.moveTo(x1, rightY); ctx.lineTo(botX, y1); break;
+            case 8: case 7:
+              ctx.moveTo(botX, y1); ctx.lineTo(x0, leftY); break;
+            case 3: case 12:
+              ctx.moveTo(x0, leftY); ctx.lineTo(x1, rightY); break;
+            case 6: case 9:
+              ctx.moveTo(topX, y0); ctx.lineTo(botX, y1); break;
+            case 5:
+              ctx.moveTo(x0, leftY); ctx.lineTo(topX, y0);
+              ctx.moveTo(x1, rightY); ctx.lineTo(botX, y1);
+              break;
+            case 10:
+              ctx.moveTo(topX, y0); ctx.lineTo(x1, rightY);
+              ctx.moveTo(botX, y1); ctx.lineTo(x0, leftY);
+              break;
+          }
+        }
+      }
+      ctx.stroke();
+    }
+
+    // Clip overlays cleanly to plot box
+    ctx.beginPath();
+    ctx.rect(rect.x, rect.y, rect.w, rect.h);
+    ctx.clip();
+
+    // 3. Draw Hessian principal axes anchored at true minimum (wStar, bStar)
+    const starPx = dataToPixel(rect, ols.wStar, ols.bStar, viewport);
+    const spanW = viewport.wMax - viewport.wMin;
+    const spanB = viewport.bMax - viewport.bMin;
+
+    // Project unit eigenvector in parameter space into screen pixels so angle matches plot aspect ratio
+    function drawEigenvector(vec, scaleLen, color, label) {
+      const dxScreen = (vec.x / spanW) * rect.w;
+      const dyScreen = -(vec.y / spanB) * rect.h;
+      const len = Math.hypot(dxScreen, dyScreen) || 1;
+      const ux = (dxScreen / len) * scaleLen;
+      const uy = (dyScreen / len) * scaleLen;
+      drawArrow(ctx, starPx.x, starPx.y, starPx.x + ux, starPx.y + uy, color);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 11px system-ui, sans-serif";
+      ctx.fillText(label, starPx.x + ux + 4, starPx.y + uy + 4);
+    }
+
+    // Steep direction (max eigenvalue) & valley floor direction (min eigenvalue)
+    drawEigenvector(hessian.vecMax, 34, "#38bdf8", "steep");
+    drawEigenvector(hessian.vecMin, 48, "#fde047", "flat");
+
+    // 4. White star for true least-squares minimum
+    ctx.save();
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 1.6;
+    drawStar(ctx, starPx.x, starPx.y, 8.5, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // 5. White line with small dots for gradient descent path
+    if (path.length > 0) {
+      ctx.save();
+      ctx.strokeStyle = diverged ? "#fca5a5" : "#ffffff";
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      for (let i = 0; i < path.length; i++) {
+        const pt = path[i];
+        if (!Number.isFinite(pt.w) || !Number.isFinite(pt.b)) break;
+        const p = dataToPixel(rect, pt.w, pt.b, viewport);
+        // Clamp extreme diverging coordinates slightly outside plot so ray points in divergence direction
+        const cx = Math.max(rect.x - 40, Math.min(rect.x + rect.w + 40, p.x));
+        const cy = Math.max(rect.y - 40, Math.min(rect.y + rect.h + 40, p.y));
+        if (i === 0) ctx.moveTo(cx, cy);
+        else ctx.lineTo(cx, cy);
+      }
+      ctx.stroke();
+
+      // Small white dots along trajectory
+      ctx.fillStyle = "#ffffff";
+      const dotRadius = path.length > 120 ? 1.8 : 2.6;
+      for (let i = 1; i < path.length; i++) {
+        const pt = path[i];
+        if (!Number.isFinite(pt.w) || !Number.isFinite(pt.b)) break;
+        const p = dataToPixel(rect, pt.w, pt.b, viewport);
+        if (p.x >= rect.x && p.x <= rect.x + rect.w && p.y >= rect.y && p.y <= rect.y + rect.h) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, dotRadius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Red dot for start point
+      const startPx = dataToPixel(rect, path[0].w, path[0].b, viewport);
+      ctx.fillStyle = "#ef4444";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(startPx.x, startPx.y, 5.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore(); // Remove plot clip
+
+    // Plot border
+    ctx.strokeStyle = theme.muted;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+
+    // 6. Axes ticks and labels ("weight w" and "bias b")
+    ctx.fillStyle = theme.text;
+    ctx.font = "12px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+
+    const numTicks = 5;
+    for (let i = 0; i < numTicks; i++) {
+      const f = i / (numTicks - 1);
+      const wVal = viewport.wMin + f * (viewport.wMax - viewport.wMin);
+      const tx = rect.x + f * rect.w;
+      ctx.beginPath();
+      ctx.moveTo(tx, rect.y + rect.h);
+      ctx.lineTo(tx, rect.y + rect.h + 4);
+      ctx.stroke();
+      ctx.fillText(formatTick(wVal), tx, rect.y + rect.h + 6);
+    }
+
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (let i = 0; i < numTicks; i++) {
+      const f = i / (numTicks - 1);
+      const bVal = viewport.bMax - f * (viewport.bMax - viewport.bMin);
+      const ty = rect.y + f * rect.h;
+      ctx.beginPath();
+      ctx.moveTo(rect.x - 4, ty);
+      ctx.lineTo(rect.x, ty);
+      ctx.stroke();
+      ctx.fillText(formatTick(bVal), rect.x - 7, ty);
+    }
+
+    // Axis titles
+    ctx.fillStyle = theme.text;
+    ctx.font = "600 13px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillText("weight w", rect.x + rect.w / 2, canvas.height - 4);
+
+    ctx.save();
+    ctx.translate(15, rect.y + rect.h / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillText("bias b", 0, 0);
+    ctx.restore();
+
+    // 7. Viridis Colour Bar labelled "RMSE (degC)"
+    const barX = rect.x + rect.w + 14;
+    const barW = 14;
+    const barY = rect.y;
+    const barH = rect.h;
+
+    for (let py = 0; py < barH; py++) {
+      const t = 1 - py / (barH - 1);
+      const [r, g, b] = viridisRGB(t);
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(barX, barY + py, barW, 1.5);
+    }
+    ctx.strokeStyle = theme.muted;
+    ctx.strokeRect(barX, barY, barW, barH);
+
+    ctx.fillStyle = theme.text;
+    ctx.font = "11.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    for (let i = 0; i < 4; i++) {
+      const f = i / 3; // 0 = top (maxVal), 1 = bottom (minVal)
+      const norm = 1 - f;
+      const val = minVal + Math.pow(norm, 1 / 0.55) * span;
+      const ly = barY + f * barH;
+      ctx.fillText(val >= 100 ? val.toFixed(0) : val.toFixed(1), barX + barW + 4, ly);
+    }
+
+    ctx.save();
+    ctx.translate(canvas.width - 6, barY + barH / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.font = "600 12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillText("RMSE (degC)", 0, 0);
+    ctx.restore();
+  }
+
+  /**
+   * Render scatter plot of weather data + current fitted line + faint OLS target line
+   */
+  function drawScatterPlot(canvas, x, y, currentW, currentB, ols, xLabel) {
+    const ctx = canvas.getContext("2d");
+    const theme = getThemeColors();
+    const pad = { left: 52, right: 16, top: 14, bottom: 34 };
+    const w = canvas.width - pad.left - pad.right;
+    const h = canvas.height - pad.top - pad.bottom;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = theme.plotBg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
+    for (let i = 0; i < x.length; i++) {
+      if (x[i] < xMin) xMin = x[i];
+      if (x[i] > xMax) xMax = x[i];
+      if (y[i] < yMin) yMin = y[i];
+      if (y[i] > yMax) yMax = y[i];
+    }
+    const xPad = (xMax - xMin) * 0.08 || 1;
+    const yPad = (yMax - yMin) * 0.14 || 2;
+    xMin -= xPad; xMax += xPad;
+    yMin -= yPad; yMax += yPad;
+
+    const toX = (xv) => pad.left + ((xv - xMin) / (xMax - xMin)) * w;
+    const toY = (yv) => pad.top + ((yMax - yv) / (yMax - yMin)) * h;
+
+    // Gridlines
+    ctx.strokeStyle = theme.grid;
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const gx = pad.left + (i / 4) * w;
+      const gy = pad.top + (i / 4) * h;
+      ctx.beginPath(); ctx.moveTo(gx, pad.top); ctx.lineTo(gx, pad.top + h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(pad.left, gy); ctx.lineTo(pad.left + w, gy); ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(pad.left, pad.top, w, h);
+    ctx.clip();
+
+    // Dashed OLS optimal line
+    ctx.strokeStyle = theme.olsLine;
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(toX(xMin), toY(ols.wStar * xMin + ols.bStar));
+    ctx.lineTo(toX(xMax), toY(ols.wStar * xMax + ols.bStar));
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Data points
+    ctx.fillStyle = theme.pointFill;
+    ctx.strokeStyle = theme.pointStroke;
+    ctx.lineWidth = 1;
+    for (let i = 0; i < x.length; i++) {
+      ctx.beginPath();
+      ctx.arc(toX(x[i]), toY(y[i]), 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Current fitted line
+    if (Number.isFinite(currentW) && Number.isFinite(currentB)) {
+      ctx.strokeStyle = theme.fitLine;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(toX(xMin), toY(currentW * xMin + currentB));
+      ctx.lineTo(toX(xMax), toY(currentW * xMax + currentB));
+      ctx.stroke();
+    }
+
+    ctx.restore();
+
+    ctx.strokeStyle = theme.muted;
+    ctx.strokeRect(pad.left, pad.top, w, h);
+
+    // Axis ticks
+    ctx.fillStyle = theme.muted;
+    ctx.font = "11.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    for (let i = 0; i <= 4; i++) {
+      const xv = xMin + (i / 4) * (xMax - xMin);
+      ctx.fillText(formatTick(xv), pad.left + (i / 4) * w, pad.top + h + 4);
+    }
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (let i = 0; i <= 3; i++) {
+      const yv = yMax - (i / 3) * (yMax - yMin);
+      ctx.fillText(yv.toFixed(1), pad.left - 6, pad.top + (i / 3) * h);
+    }
+
+    ctx.fillStyle = theme.text;
+    ctx.font = "600 12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(xLabel, pad.left + w / 2, canvas.height - 2);
+
+    ctx.save();
+    ctx.translate(13, pad.top + h / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillText("Temp (°C)", 0, 0);
+    ctx.restore();
+  }
+
+  /**
+   * Render live RMSE vs Iteration curve with dashed floor at true minimum RMSE
+   */
+  function drawLossChart(canvas, path, minRmse, maxStepsTarget, diverged) {
+    const ctx = canvas.getContext("2d");
+    const theme = getThemeColors();
+    const pad = { left: 52, right: 16, top: 14, bottom: 30 };
+    const w = canvas.width - pad.left - pad.right;
+    const h = canvas.height - pad.top - pad.bottom;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = theme.plotBg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const finiteRmses = path
+      .map((p) => p.rmse)
+      .filter((v) => Number.isFinite(v));
+
+    const yLow = Math.max(0, minRmse * 0.85);
+    let yHigh = finiteRmses.length ? Math.max(...finiteRmses, minRmse * 1.3) : minRmse * 2;
+    // Cap vertical display if exploding so earlier steps remain legible
+    if (diverged && finiteRmses.length > 1) {
+      yHigh = Math.min(yHigh, Math.max(finiteRmses[0] * 4, minRmse * 5));
+    }
+    if (yHigh <= yLow + 1e-6) yHigh = yLow + 1;
+
+    const xMax = Math.max(maxStepsTarget, path.length - 1, 10);
+    const toX = (step) => pad.left + (step / xMax) * w;
+    const toY = (val) => pad.top + ((yHigh - Math.min(yHigh, Math.max(yLow, val))) / (yHigh - yLow)) * h;
+
+    // Grid
+    ctx.strokeStyle = theme.grid;
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const gx = pad.left + (i / 4) * w;
+      ctx.beginPath(); ctx.moveTo(gx, pad.top); ctx.lineTo(gx, pad.top + h); ctx.stroke();
+    }
+    for (let i = 0; i <= 3; i++) {
+      const gy = pad.top + (i / 3) * h;
+      ctx.beginPath(); ctx.moveTo(pad.left, gy); ctx.lineTo(pad.left + w, gy); ctx.stroke();
+    }
+
+    // Dashed horizontal line at optimal minRmse
+    const minY = toY(minRmse);
+    ctx.strokeStyle = theme.olsLine;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(pad.left, minY);
+    ctx.lineTo(pad.left + w, minY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Loss curve
+    if (path.length > 0) {
+      ctx.strokeStyle = diverged ? "#ef4444" : theme.accent;
+      ctx.lineWidth = 2.3;
+      ctx.beginPath();
+      for (let i = 0; i < path.length; i++) {
+        const val = path[i].rmse;
+        if (!Number.isFinite(val)) break;
+        const px = toX(i);
+        const py = toY(val);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // Current marker
+      const lastIdx = Math.min(path.length - 1, finiteRmses.length - 1);
+      if (lastIdx >= 0) {
+        ctx.fillStyle = diverged ? "#ef4444" : theme.accent;
+        ctx.beginPath();
+        ctx.arc(toX(lastIdx), toY(path[lastIdx].rmse), 3.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.strokeStyle = theme.muted;
+    ctx.strokeRect(pad.left, pad.top, w, h);
+
+    // Axis ticks
+    ctx.fillStyle = theme.muted;
+    ctx.font = "11.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    for (let i = 0; i <= 4; i++) {
+      const st = Math.round((i / 4) * xMax);
+      ctx.fillText(String(st), pad.left + (i / 4) * w, pad.top + h + 4);
+    }
+
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (let i = 0; i <= 3; i++) {
+      const rv = yHigh - (i / 3) * (yHigh - yLow);
+      ctx.fillText(rv >= 100 ? rv.toFixed(0) : rv.toFixed(1), pad.left - 6, pad.top + (i / 3) * h);
+    }
+
+    ctx.fillStyle = theme.text;
+    ctx.font = "600 12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillText("Iteration", pad.left + w / 2, canvas.height - 1);
+  }
+
+  return {
+    pixelToData,
+    drawContourPlot,
+    drawScatterPlot,
+    drawLossChart
+  };
+})();
+
+/* ============================================================================
+   3. APPLICATION CONTROLLER & UI WIRING
+   ============================================================================ */
+(() => {
+  const state = {
+    seed: 4201,
+    n: 40,
+    noise: 1.2,
+    scale: 10,
+    scalingMethod: "standardise",
+    sameLR: true,
+    lrRaw: 0.001,
+    lrScaled: 0.001,
+    maxSteps: 120,
+    playing: false,
+    speed: 3,
+    // Canonical start point stored in raw coordinates so switching scaling keeps consistent physical start
+    startRaw: { w: 0.04, b: 8.0 },
+    dataset: null,
+    rawModel: null,
+    scaledModel: null,
+    rawSim: { path: [], diverged: false, convergedStep: null },
+    scaledSim: { path: [], diverged: false, convergedStep: null }
+  };
+
+  // DOM references
+  const els = {
+    btnNewData: document.getElementById("btnNewData"),
+    presetBtns: Array.from(document.querySelectorAll(".preset-btn")),
+    sliderLR: document.getElementById("sliderLR"),
+    valLR: document.getElementById("valLR"),
+    sliderSteps: document.getElementById("sliderSteps"),
+    valSteps: document.getElementById("valSteps"),
+    sliderScale: document.getElementById("sliderScale"),
+    valScale: document.getElementById("valScale"),
+    selectScaling: document.getElementById("selectScaling"),
+    sliderN: document.getElementById("sliderN"),
+    valN: document.getElementById("valN"),
+    sliderNoise: document.getElementById("sliderNoise"),
+    valNoise: document.getElementById("valNoise"),
+    btnPlay: document.getElementById("btnPlay"),
+    btnStep: document.getElementById("btnStep"),
+    btnReset: document.getElementById("btnReset"),
+    selectSpeed: document.getElementById("selectSpeed"),
+    chkSameLR: document.getElementById("chkSameLR"),
+    btnAutoLR: document.getElementById("btnAutoLR"),
+
+    lrBarRaw: document.getElementById("lrBarRaw"),
+    sliderLrRaw: document.getElementById("sliderLrRaw"),
+    valLrRaw: document.getElementById("valLrRaw"),
+    lrBarScaled: document.getElementById("lrBarScaled"),
+    sliderLrScaled: document.getElementById("sliderLrScaled"),
+    valLrScaled: document.getElementById("valLrScaled"),
+
+    badgeRaw: document.getElementById("badgeRaw"),
+    statWRaw: document.getElementById("statWRaw"),
+    statBRaw: document.getElementById("statBRaw"),
+    statRmseRaw: document.getElementById("statRmseRaw"),
+    statStepsRaw: document.getElementById("statStepsRaw"),
+    statMinRmseRaw: document.getElementById("statMinRmseRaw"),
+    statAlphaRaw: document.getElementById("statAlphaRaw"),
+    condRaw: document.getElementById("condRaw"),
+    contourRaw: document.getElementById("contourRaw"),
+    scatterRaw: document.getElementById("scatterRaw"),
+    lossRaw: document.getElementById("lossRaw"),
+
+    titleScaled: document.getElementById("titleScaled"),
+    badgeScaled: document.getElementById("badgeScaled"),
+    statWScaled: document.getElementById("statWScaled"),
+    statBScaled: document.getElementById("statBScaled"),
+    statRmseScaled: document.getElementById("statRmseScaled"),
+    statStepsScaled: document.getElementById("statStepsScaled"),
+    statEquivRaw: document.getElementById("statEquivRaw"),
+    statAlphaScaled: document.getElementById("statAlphaScaled"),
+    condScaled: document.getElementById("condScaled"),
+    contourScaled: document.getElementById("contourScaled"),
+    scatterScaled: document.getElementById("scatterScaled"),
+    lossScaled: document.getElementById("lossScaled"),
+    scatterCaptionScaled: document.getElementById("scatterCaptionScaled"),
+    conversionFormulaBox: document.getElementById("conversionFormulaBox")
+  };
+
+  function formatAlpha(a) {
+    if (a >= 0.01) return a.toFixed(4);
+    return a.toExponential(2);
+  }
+
+  function formatNum(v, decimals = 3) {
+    if (!Number.isFinite(v)) return "NaN";
+    if (Math.abs(v) >= 1000) return v.toExponential(2);
+    return v.toFixed(decimals);
+  }
+
+  function buildPanelModel(xRaw, y, method, startRaw) {
+    const transform = MathEngine.transformFeature(xRaw, method);
+    const ols = MathEngine.solveOLS(transform.x, y);
+    const hessian = MathEngine.analyzeHessian(transform.x);
+    const startTrans = MathEngine.rawToTransformed(startRaw.w, startRaw.b, transform);
+    const viewport = MathEngine.computeViewport(ols.wStar, ols.bStar, startTrans.w, startTrans.b, transform.x);
+    const contour = MathEngine.evaluateContourGrid(transform.x, y, viewport, 120);
+
+    return { transform, ols, hessian, startTrans, viewport, contour };
+  }
+
+  function resetTrajectories() {
+    state.playing = false;
+    els.btnPlay.textContent = "Play";
+
+    const rawStartLoss = MathEngine.computeLoss(
+      state.rawModel.transform.x,
+      state.dataset.y,
+      state.rawModel.startTrans.w,
+      state.rawModel.startTrans.b
+    ).rmse;
+
+    state.rawSim = {
+      path: [{ w: state.rawModel.startTrans.w, b: state.rawModel.startTrans.b, rmse: rawStartLoss }],
+      diverged: false,
+      convergedStep: rawStartLoss <= state.rawModel.ols.minRmse * 1.01 ? 0 : null
+    };
+
+    const scaledStartLoss = MathEngine.computeLoss(
+      state.scaledModel.transform.x,
+      state.dataset.y,
+      state.scaledModel.startTrans.w,
+      state.scaledModel.startTrans.b
+    ).rmse;
+
+    state.scaledSim = {
+      path: [{ w: state.scaledModel.startTrans.w, b: state.scaledModel.startTrans.b, rmse: scaledStartLoss }],
+      diverged: false,
+      convergedStep: scaledStartLoss <= state.scaledModel.ols.minRmse * 1.01 ? 0 : null
+    };
+  }
+
+  function rebuildModelsAndReset({ keepStart = true } = {}) {
+    state.dataset = MathEngine.generateWeatherData({
+      n: state.n,
+      noiseStd: state.noise,
+      scale: state.scale,
+      seed: state.seed
+    });
+
+    if (!keepStart) {
+      // Place default start point clearly away from the OLS optimum so descent trajectory is educational
+      const rawOls = MathEngine.solveOLS(state.dataset.x, state.dataset.y);
+      state.startRaw = {
+        w: rawOls.wStar + 0.38 / state.scale,
+        b: rawOls.bStar - 11.5
+      };
+    }
+
+    state.rawModel = buildPanelModel(state.dataset.x, state.dataset.y, "none", state.startRaw);
+    state.scaledModel = buildPanelModel(state.dataset.x, state.dataset.y, state.scalingMethod, state.startRaw);
+
+    resetTrajectories();
+    syncControlsUI();
+    renderAll();
+  }
+
+  function syncControlsUI() {
+    els.valLR.textContent = formatAlpha(state.lrRaw);
+    els.sliderLR.value = Math.log10(state.lrRaw);
+
+    els.valLrRaw.textContent = formatAlpha(state.lrRaw);
+    els.sliderLrRaw.value = Math.log10(state.lrRaw);
+
+    els.valLrScaled.textContent = formatAlpha(state.lrScaled);
+    els.sliderLrScaled.value = Math.log10(state.lrScaled);
+
+    els.lrBarRaw.classList.toggle("hidden", state.sameLR);
+    els.lrBarScaled.classList.toggle("hidden", state.sameLR);
+    els.chkSameLR.checked = state.sameLR;
+
+    els.valSteps.textContent = String(state.maxSteps);
+    els.sliderSteps.value = state.maxSteps;
+
+    const approxMean = Math.round(30 * state.scale);
+    els.valScale.textContent = `${state.scale}× (μ≈${approxMean})`;
+    els.sliderScale.value = state.scale;
+
+    els.valN.textContent = String(state.n);
+    els.sliderN.value = state.n;
+
+    els.valNoise.textContent = `${state.noise.toFixed(1)} °C`;
+    els.sliderNoise.value = state.noise;
+
+    els.selectScaling.value = state.scalingMethod;
+
+    const methodTitles = {
+      standardise: ["Standardised inputs", "Weather fit: Temperature (°C) vs Standardised x"],
+      scale: ["Scale-only inputs (x / σ)", "Weather fit: Temperature (°C) vs Scaled x"],
+      centre: ["Centred inputs (x − μ)", "Weather fit: Temperature (°C) vs Centred x"],
+      none: ["Unscaled inputs (copy)", "Weather fit: Temperature (°C) vs Raw x"]
+    };
+    const [title, caption] = methodTitles[state.scalingMethod];
+    els.titleScaled.textContent = title;
+    els.scatterCaptionScaled.textContent = caption;
+
+    // Update live conversion formula note for the selected scaling method
+    const tr = state.scaledModel && state.scaledModel.transform;
+    if (tr) {
+      if (tr.method === "none") {
+        els.conversionFormulaBox.innerHTML = "No scaling applied, so w and b are already in original units.";
+      } else {
+        els.conversionFormulaBox.innerHTML =
+          `shift = ${tr.shift.toFixed(2)}, divisor = ${tr.div.toFixed(2)} (&mu; = ${tr.mu.toFixed(2)}, &sigma; = ${tr.sigma.toFixed(2)})<br />` +
+          `w_orig = w_scaled / divisor<br />` +
+          `b_orig = b_scaled &minus; (w_scaled &middot; shift) / divisor`;
+      }
+    }
+  }
+
+  function updateBadge(el, sim, minRmse) {
+    const stepsTaken = sim.path.length - 1;
+    const currRmse = sim.path[sim.path.length - 1].rmse;
+
+    if (sim.diverged) {
+      el.className = "badge warn";
+      el.textContent = `Diverged at step ${stepsTaken}!`;
+    } else if (sim.convergedStep !== null) {
+      el.className = "badge ok";
+      el.textContent = `Converged (<1% of min) in ${sim.convergedStep} steps`;
+    } else if (stepsTaken === 0) {
+      el.className = "badge neutral";
+      el.textContent = "Ready";
+    } else {
+      const pctAbove = ((currRmse - minRmse) / Math.max(1e-6, minRmse)) * 100;
+      el.className = "badge neutral";
+      el.textContent = `Optimising (+${pctAbove.toFixed(1)}% above min)`;
+    }
+  }
+
+  function renderAll() {
+    // Raw panel stats & canvases
+    const rawLast = state.rawSim.path[state.rawSim.path.length - 1];
+    els.statWRaw.textContent = formatNum(rawLast.w, 5);
+    els.statBRaw.textContent = formatNum(rawLast.b, 2);
+    els.statRmseRaw.textContent = Number.isFinite(rawLast.rmse) ? `${rawLast.rmse.toFixed(2)} °C` : "Diverged";
+    els.statStepsRaw.textContent = String(state.rawSim.path.length - 1);
+    els.statMinRmseRaw.textContent = `${state.rawModel.ols.minRmse.toFixed(2)} °C`;
+    els.statAlphaRaw.textContent = formatAlpha(state.lrRaw);
+    els.condRaw.textContent = state.rawModel.hessian.conditionNumber >= 1000
+      ? state.rawModel.hessian.conditionNumber.toExponential(2)
+      : state.rawModel.hessian.conditionNumber.toFixed(1);
+
+    updateBadge(els.badgeRaw, state.rawSim, state.rawModel.ols.minRmse);
+
+    Renderer.drawContourPlot(
+      els.contourRaw,
+      state.rawModel.contour,
+      state.rawModel.ols,
+      state.rawModel.hessian,
+      state.rawSim.path,
+      state.rawSim.diverged
+    );
+    Renderer.drawScatterPlot(
+      els.scatterRaw,
+      state.rawModel.transform.x,
+      state.dataset.y,
+      rawLast.w,
+      rawLast.b,
+      state.rawModel.ols,
+      "Raw sensor reading x"
+    );
+    Renderer.drawLossChart(
+      els.lossRaw,
+      state.rawSim.path,
+      state.rawModel.ols.minRmse,
+      state.maxSteps,
+      state.rawSim.diverged
+    );
+
+    // Scaled panel stats & canvases
+    const scaledLast = state.scaledSim.path[state.scaledSim.path.length - 1];
+    els.statWScaled.textContent = formatNum(scaledLast.w, 4);
+    els.statBScaled.textContent = formatNum(scaledLast.b, 2);
+    els.statRmseScaled.textContent = Number.isFinite(scaledLast.rmse) ? `${scaledLast.rmse.toFixed(2)} °C` : "Diverged";
+    els.statStepsScaled.textContent = String(state.scaledSim.path.length - 1);
+    els.statAlphaScaled.textContent = formatAlpha(state.lrScaled);
+
+    const equiv = MathEngine.transformedToRaw(scaledLast.w, scaledLast.b, state.scaledModel.transform);
+    els.statEquivRaw.textContent = `${formatNum(equiv.w, 4)}, ${formatNum(equiv.b, 1)}`;
+
+    els.condScaled.textContent = state.scaledModel.hessian.conditionNumber >= 1000
+      ? state.scaledModel.hessian.conditionNumber.toExponential(2)
+      : state.scaledModel.hessian.conditionNumber.toFixed(2);
+
+    updateBadge(els.badgeScaled, state.scaledSim, state.scaledModel.ols.minRmse);
+
+    Renderer.drawContourPlot(
+      els.contourScaled,
+      state.scaledModel.contour,
+      state.scaledModel.ols,
+      state.scaledModel.hessian,
+      state.scaledSim.path,
+      state.scaledSim.diverged
+    );
+    Renderer.drawScatterPlot(
+      els.scatterScaled,
+      state.scaledModel.transform.x,
+      state.dataset.y,
+      scaledLast.w,
+      scaledLast.b,
+      state.scaledModel.ols,
+      state.scalingMethod === "standardise"
+        ? "Standardised feature (x − μ) / σ"
+        : state.scalingMethod === "scale"
+        ? "Scaled feature x / σ"
+        : state.scalingMethod === "centre"
+        ? "Centred feature x − μ"
+        : "Raw feature x"
+    );
+    Renderer.drawLossChart(
+      els.lossScaled,
+      state.scaledSim.path,
+      state.scaledModel.ols.minRmse,
+      state.maxSteps,
+      state.scaledSim.diverged
+    );
+  }
+
+  function advanceOneStep() {
+    const rawDone = state.rawSim.diverged || (state.rawSim.path.length - 1 >= state.maxSteps);
+    const scaledDone = state.scaledSim.diverged || (state.scaledSim.path.length - 1 >= state.maxSteps);
+
+    if (!rawDone) {
+      MathEngine.stepGradientDescent(
+        state.rawSim,
+        state.rawModel.transform.x,
+        state.dataset.y,
+        state.lrRaw,
+        state.rawModel.ols.minRmse
+      );
+    }
+    if (!scaledDone) {
+      MathEngine.stepGradientDescent(
+        state.scaledSim,
+        state.scaledModel.transform.x,
+        state.dataset.y,
+        state.lrScaled,
+        state.scaledModel.ols.minRmse
+      );
+    }
+
+    renderAll();
+
+    const nowRawDone = state.rawSim.diverged || (state.rawSim.path.length - 1 >= state.maxSteps);
+    const nowScaledDone = state.scaledSim.diverged || (state.scaledSim.path.length - 1 >= state.maxSteps);
+    if (nowRawDone && nowScaledDone && state.playing) {
+      state.playing = false;
+      els.btnPlay.textContent = "Play";
+    }
+  }
+
+  // Animation loop
+  let lastFrameTime = 0;
+  function animationLoop(timestamp) {
+    if (state.playing) {
+      if (timestamp - lastFrameTime >= 32) {
+        lastFrameTime = timestamp;
+        for (let k = 0; k < state.speed; k++) {
+          if (!state.playing) break;
+          advanceOneStep();
+        }
+      }
+    }
+    requestAnimationFrame(animationLoop);
+  }
+
+  // Click anywhere on either contour plot to move start (w, b) and keep both panels synced
+  function handleContourClick(canvas, model, isRawPanel) {
+    canvas.addEventListener("click", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      const px = (e.clientX - rect.left) * scaleX;
+      const py = (e.clientY - rect.top) * scaleY;
+
+      const clicked = Renderer.pixelToData(canvas, px, py, model.viewport);
+      if (isRawPanel) {
+        state.startRaw = { w: clicked.w, b: clicked.b };
+      } else {
+        state.startRaw = MathEngine.transformedToRaw(clicked.w, clicked.b, model.transform);
+      }
+
+      state.rawModel = buildPanelModel(state.dataset.x, state.dataset.y, "none", state.startRaw);
+      state.scaledModel = buildPanelModel(state.dataset.x, state.dataset.y, state.scalingMethod, state.startRaw);
+      resetTrajectories();
+      renderAll();
+    });
+  }
+
+  handleContourClick(els.contourRaw, { get viewport() { return state.rawModel.viewport; }, get transform() { return state.rawModel.transform; } }, true);
+  handleContourClick(els.contourScaled, { get viewport() { return state.scaledModel.viewport; }, get transform() { return state.scaledModel.transform; } }, false);
+
+  // Preset scenarios
+  function clearActivePresets() {
+    els.presetBtns.forEach((b) => b.classList.remove("active"));
+  }
+
+  // Learning rates are derived from each panel's Hessian, so every preset behaves as its label says
+  // for any seed or input scale (stability needs alpha < 2 / lambdaMax of that panel).
+  function applyPreset(name, btnEl) {
+    clearActivePresets();
+    if (btnEl) btnEl.classList.add("active");
+
+    state.scale = 12;
+    state.scalingMethod = name === "scaleOnly" ? "scale" : "standardise";
+    rebuildModelsAndReset({ keepStart: false });
+
+    const rawMax = state.rawModel.hessian.lambdaMax;
+
+    if (name === "stalls") {
+      // Raw at 0.9 / lambdaMax is stable but moves b along the flat valley at a glacial pace
+      state.sameLR = false;
+      state.lrRaw = 0.9 / rawMax;
+      state.lrScaled = 0.4;
+      state.maxSteps = 180;
+    } else if (name === "diverges") {
+      // 0.15 is comfortable for standardised inputs but is far beyond the raw stability limit
+      state.sameLR = true;
+      state.lrRaw = 0.15;
+      state.lrScaled = 0.15;
+      state.maxSteps = 80;
+    } else if (name === "fast") {
+      state.sameLR = false;
+      state.lrRaw = state.rawModel.hessian.bestAlpha;
+      state.lrScaled = state.scaledModel.hessian.bestAlpha;
+      state.maxSteps = 120;
+    } else if (name === "scaleOnly") {
+      // Dividing by sigma fixes the scale mismatch, but without centring the valley stays tilted and narrow
+      state.sameLR = false;
+      state.lrRaw = 0.9 / rawMax;
+      state.lrScaled = state.scaledModel.hessian.bestAlpha;
+      state.maxSteps = 300;
+    }
+
+    resetTrajectories();
+    syncControlsUI();
+    renderAll();
+    state.playing = true;
+    els.btnPlay.textContent = "Pause";
+  }
+
+  els.presetBtns.forEach((btn) => {
+    btn.addEventListener("click", () => applyPreset(btn.dataset.preset, btn));
+  });
+
+  // Shared learning rate slider
+  els.sliderLR.addEventListener("input", () => {
+    clearActivePresets();
+    const val = Math.pow(10, parseFloat(els.sliderLR.value));
+    state.lrRaw = val;
+    if (state.sameLR) {
+      state.lrScaled = val;
+    }
+    resetTrajectories();
+    syncControlsUI();
+    renderAll();
+  });
+
+  // Independent panel learning rate sliders
+  els.sliderLrRaw.addEventListener("input", () => {
+    clearActivePresets();
+    state.lrRaw = Math.pow(10, parseFloat(els.sliderLrRaw.value));
+    resetTrajectories();
+    syncControlsUI();
+    renderAll();
+  });
+
+  els.sliderLrScaled.addEventListener("input", () => {
+    clearActivePresets();
+    state.lrScaled = Math.pow(10, parseFloat(els.sliderLrScaled.value));
+    resetTrajectories();
+    syncControlsUI();
+    renderAll();
+  });
+
+  els.chkSameLR.addEventListener("change", () => {
+    clearActivePresets();
+    state.sameLR = els.chkSameLR.checked;
+    if (state.sameLR) {
+      state.lrScaled = state.lrRaw;
+    }
+    resetTrajectories();
+    syncControlsUI();
+    renderAll();
+  });
+
+  els.btnAutoLR.addEventListener("click", () => {
+    clearActivePresets();
+    state.sameLR = false;
+    state.lrRaw = state.rawModel.hessian.bestAlpha;
+    state.lrScaled = state.scaledModel.hessian.bestAlpha;
+    resetTrajectories();
+    syncControlsUI();
+    renderAll();
+  });
+
+  els.sliderSteps.addEventListener("input", () => {
+    state.maxSteps = parseInt(els.sliderSteps.value, 10);
+    syncControlsUI();
+    renderAll();
+  });
+
+  els.sliderScale.addEventListener("input", () => {
+    clearActivePresets();
+    state.scale = parseInt(els.sliderScale.value, 10);
+    rebuildModelsAndReset({ keepStart: false });
+  });
+
+  els.selectScaling.addEventListener("change", () => {
+    clearActivePresets();
+    state.scalingMethod = els.selectScaling.value;
+    state.scaledModel = buildPanelModel(state.dataset.x, state.dataset.y, state.scalingMethod, state.startRaw);
+    resetTrajectories();
+    syncControlsUI();
+    renderAll();
+  });
+
+  els.sliderN.addEventListener("input", () => {
+    clearActivePresets();
+    state.n = parseInt(els.sliderN.value, 10);
+    rebuildModelsAndReset({ keepStart: true });
+  });
+
+  els.sliderNoise.addEventListener("input", () => {
+    clearActivePresets();
+    state.noise = parseFloat(els.sliderNoise.value);
+    rebuildModelsAndReset({ keepStart: true });
+  });
+
+  els.btnNewData.addEventListener("click", () => {
+    clearActivePresets();
+    state.seed = (state.seed + 7919) % 1000000;
+    rebuildModelsAndReset({ keepStart: false });
+  });
+
+  els.btnPlay.addEventListener("click", () => {
+    if (state.playing) {
+      state.playing = false;
+      els.btnPlay.textContent = "Play";
+    } else {
+      // If already finished or diverged, restart from step 0 on Play
+      const rawFinished = state.rawSim.diverged || state.rawSim.path.length - 1 >= state.maxSteps;
+      const scaledFinished = state.scaledSim.diverged || state.scaledSim.path.length - 1 >= state.maxSteps;
+      if (rawFinished && scaledFinished) {
+        resetTrajectories();
+      }
+      state.playing = true;
+      els.btnPlay.textContent = "Pause";
+    }
+  });
+
+  els.btnStep.addEventListener("click", () => {
+    state.playing = false;
+    els.btnPlay.textContent = "Play";
+    advanceOneStep();
+  });
+
+  els.btnReset.addEventListener("click", () => {
+    resetTrajectories();
+    renderAll();
+  });
+
+  els.selectSpeed.addEventListener("change", () => {
+    state.speed = parseInt(els.selectSpeed.value, 10);
+  });
+
+  // Re-render canvases automatically when system light/dark mode toggles
+  if (window.matchMedia) {
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", renderAll);
+  }
+
+  // Initialise with "Raw at a safe rate: crawls" so learners immediately see the core contrast
+  applyPreset("stalls", els.presetBtns[0]);
+  requestAnimationFrame(animationLoop);
+})();
+</script>
+</body>
+</html>

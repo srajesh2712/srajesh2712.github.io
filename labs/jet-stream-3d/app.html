@@ -1,0 +1,578 @@
+<title>Jet Stream 3D Explorer</title>
+<style>
+  :root { --ui-bg: rgba(2,8,28,0.85); --ui-border: rgba(80,140,255,0.28); --fg: #c8d8ff; --muted: #5a7aaa; }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #000; overflow: hidden; font-family: system-ui, sans-serif; font-size: 13px; color: var(--fg); }
+  canvas { display: block; }
+
+  #ui-left { position:fixed; top:14px; left:14px; z-index:20; display:flex; flex-direction:column; gap:8px; max-width:205px; }
+  .panel { background:var(--ui-bg); border:1px solid var(--ui-border); border-radius:9px; padding:11px 13px; backdrop-filter:blur(10px); }
+  .panel h1 { font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#fff; margin-bottom:3px; }
+  .panel p  { font-size:10px; color:var(--muted); line-height:1.5; }
+  .cb { background:rgba(10,20,70,0.6); border:1px solid var(--ui-border); border-radius:6px; padding:6px 9px; cursor:pointer; color:var(--fg); font-size:11px; text-align:left; transition:background .18s; width:100%; margin-bottom:3px; }
+  .cb:hover { background:rgba(40,70,180,0.6); }
+  .cb.active { background:rgba(50,100,220,0.7); border-color:#6090ff; color:#fff; font-weight:600; }
+
+  #info-panel { position:fixed; top:14px; right:14px; z-index:20; width:220px; }
+  #info-panel h2 { font-size:12px; font-weight:700; color:#fff; margin-bottom:6px; }
+  #info-panel p  { font-size:11px; color:#99b0d8; line-height:1.7; }
+  .hw { color:#ffaa44; font-weight:600; } .cw { color:#66aaff; font-weight:600; }
+  .dw { color:#ff7744; font-weight:600; } .cov { color:#44bbff; font-weight:600; }
+
+  #legend { position:fixed; bottom:14px; left:14px; z-index:20; }
+  .lr { display:flex; align-items:center; gap:7px; margin-bottom:4px; font-size:10px; color:var(--fg); }
+  .ls { width:28px; height:7px; border-radius:3px; flex-shrink:0; }
+
+  #hint { position:fixed; bottom:14px; left:50%; transform:translateX(-50%); z-index:20;
+          font-size:10px; color:var(--muted); background:var(--ui-bg); border:1px solid var(--ui-border);
+          border-radius:20px; padding:5px 14px; white-space:nowrap; }
+
+  #toggles { position:fixed; bottom:14px; right:14px; z-index:20; display:flex; flex-direction:column; gap:3px; }
+  .tb { background:var(--ui-bg); border:1px solid var(--ui-border); border-radius:6px; padding:5px 10px; cursor:pointer; font-size:10px; color:var(--fg); width:145px; text-align:left; }
+  .tb.off { opacity:.35; }
+
+  /* Speed profile bar */
+  #speed-bar { position:fixed; top:50%; right:14px; transform:translateY(-50%);
+               z-index:20; display:none; }
+  #speed-bar.visible { display:block; }
+
+  #tour-btn { background:rgba(20,50,160,0.7); border:1px solid #4488ff; border-radius:6px;
+              padding:6px 9px; cursor:pointer; font-size:11px; color:#aaccff; font-weight:600; width:100%; margin-top:2px; }
+</style>
+
+<div id="ui-left">
+  <div class="panel">
+    <h1>🌀 Jet Stream 3D</h1>
+    <p>Ridge · Trough · Convergence · Divergence</p>
+  </div>
+  <div class="panel">
+    <div style="font-size:10px;color:var(--muted);margin-bottom:5px;text-transform:uppercase;letter-spacing:.06em">Camera</div>
+    <button class="cb active" data-cam="overview">🌍 Full Overview</button>
+    <button class="cb" data-cam="top">🗺 Top — Map View</button>
+    <button class="cb" data-cam="ridge">⛰️ At the Ridge</button>
+    <button class="cb" data-cam="conv">🔵 Convergence Zone</button>
+    <button class="cb" data-cam="trough">🌀 Inside Trough</button>
+    <button class="cb" data-cam="div">🔴 Divergence Zone</button>
+    <button class="cb" data-cam="side">↔️ Cross-Section</button>
+    <button id="tour-btn">▶ Auto-Tour</button>
+  </div>
+</div>
+
+<div id="info-panel" class="panel">
+  <h2 id="info-title">Full Overview</h2>
+  <p id="info-body">The <span class="hw">jet stream</span> flows west→east. Watch the <b>white marker dots</b> — they travel at local jet speed. See them <span class="cov">bunch up</span> east of the ridge and <span class="dw">spread apart</span> east of the trough.</p>
+</div>
+
+<div id="legend" class="panel">
+  <div class="lr"><div class="ls" style="background:linear-gradient(90deg,#2255ff,#22cc66,#ffee22,#ff4400)"></div>Slow → Fast wind</div>
+  <div class="lr"><div class="ls" style="background:#fff;border-radius:50%;width:10px;height:10px"></div>Air parcel markers</div>
+  <div class="lr"><div class="ls" style="background:#3366ff"></div>Surface High (H)</div>
+  <div class="lr"><div class="ls" style="background:#ff3344"></div>Surface Low (L)</div>
+  <div class="lr"><div class="ls" style="background:#44aaff;opacity:.7"></div>Convergence zone</div>
+  <div class="lr"><div class="ls" style="background:#ff7722;opacity:.7"></div>Divergence zone</div>
+</div>
+
+<div id="toggles">
+  <button class="tb" data-layer="markers">● Air parcel markers</button>
+  <button class="tb" data-layer="zones">Convergence zones</button>
+  <button class="tb" data-layer="isobaric">500 hPa Surface</button>
+  <button class="tb" data-layer="divcon">Div/Conv arrows</button>
+  <button class="tb" data-layer="tilt">Westward tilt</button>
+  <button class="tb" data-layer="labels">Labels</button>
+  <button class="tb" data-layer="vertical">Rising/Sinking</button>
+</div>
+
+<div id="hint">🖱 Drag · Scroll · Right-drag to pan</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════════
+// RENDERER & SCENE
+// ═══════════════════════════════════════════════════════════
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x010a1e);
+scene.fog = new THREE.FogExp2(0x010a1e, 0.0022);
+
+const camera = new THREE.PerspectiveCamera(58, innerWidth/innerHeight, 0.5, 2000);
+camera.position.set(-220, 170, 230);
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.07;
+controls.target.set(0, 40, 0);
+controls.maxDistance = 700; controls.minDistance = 8;
+
+scene.add(new THREE.AmbientLight(0x102040, 2.5));
+const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+sun.position.set(80, 200, 80); scene.add(sun);
+
+// ═══════════════════════════════════════════════════════════
+// CONSTANTS
+// x = West→East, y = altitude, z = South (−z = North)
+// Ridge peak: x=−75, z=−65 (northward)
+// Trough: x=+75, z=+65 (southward)
+// Convergence zone: x = −75 to 0 (east of ridge)
+// Divergence zone:  x = +75 to +150 (east of trough)
+// ═══════════════════════════════════════════════════════════
+const JA = 85, MA = 48, AMP = 65;
+
+// ═══════════════════════════════════════════════════════════
+// GROUND
+// ═══════════════════════════════════════════════════════════
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(500, 380, 50, 38),
+  new THREE.MeshLambertMaterial({ color: 0x0d2a40 })
+);
+ground.rotation.x = -Math.PI/2; ground.position.y = -0.5;
+scene.add(ground);
+const grid = new THREE.GridHelper(500, 25, 0x082030, 0x082030);
+grid.position.y = 0.2; scene.add(grid);
+
+function groundLabel(text, x, z) {
+  const c = document.createElement('canvas'); c.width=128; c.height=48;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle='#4477aa'; ctx.font='bold 26px Arial';
+  ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(text,64,24);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:new THREE.CanvasTexture(c), transparent:true }));
+  sp.scale.set(30,11,1); sp.position.set(x,1,z); scene.add(sp);
+}
+groundLabel('W',-190,0); groundLabel('E',190,0);
+groundLabel('N',0,-170); groundLabel('S',0,170);
+
+// ═══════════════════════════════════════════════════════════
+// JET STREAM CURVE
+// ═══════════════════════════════════════════════════════════
+const curvePts = [];
+for (let i=0; i<=100; i++) {
+  const t = i/100;
+  curvePts.push(new THREE.Vector3(-150+t*300, JA, -AMP*Math.sin(2*Math.PI*t)));
+}
+const jetCurve = new THREE.CatmullRomCurve3(curvePts);
+
+// Speed: max at ridge (t=0.25), min at trough (t=0.75)
+function jetSpeed(t) {
+  return 0.32 + 0.68 * Math.max(0, Math.cos(2*Math.PI*(t-0.25)));
+}
+function speedColor(s) {
+  s = Math.max(0, Math.min(1, s));
+  if (s<.25)  { const f=s/.25;    return [0.05, f*.55+.1, 1-f*.35]; }
+  if (s<.5)   { const f=(s-.25)/.25; return [f*.7, .65+f*.3, .65-f*.5]; }
+  if (s<.75)  { const f=(s-.5)/.25;  return [.7+f*.2, .95-f*.55, .15-f*.1]; }
+  {             const f=(s-.75)/.25; return [.9+f*.1, .4-f*.35, .05]; }
+}
+
+// JET TUBE (color by speed)
+const TSEG=180, TR=3.5;
+const tubeGeo = new THREE.TubeGeometry(jetCurve, TSEG, TR, 9, false);
+const tPos = tubeGeo.attributes.position;
+const tCol = new Float32Array(tPos.count*3);
+const VPR = 10;
+for (let i=0; i<tPos.count; i++) {
+  const t = Math.min(Math.floor(i/VPR), TSEG) / TSEG;
+  const [r,g,b] = speedColor(jetSpeed(t));
+  tCol[i*3]=r; tCol[i*3+1]=g; tCol[i*3+2]=b;
+}
+tubeGeo.setAttribute('color', new THREE.BufferAttribute(tCol,3));
+const jetMesh = new THREE.Mesh(tubeGeo,
+  new THREE.MeshLambertMaterial({ vertexColors:true, transparent:true, opacity:0.85 }));
+scene.add(jetMesh);
+
+// ═══════════════════════════════════════════════════════════
+// BACKGROUND PARTICLES (ambient airflow)
+// ═══════════════════════════════════════════════════════════
+const NP=500;
+const pGeo = new THREE.BufferGeometry();
+const pPos=new Float32Array(NP*3), pCol=new Float32Array(NP*3);
+const pData=[];
+for (let i=0; i<NP; i++) {
+  const t=Math.random(); pData.push({t});
+  const p=jetCurve.getPoint(t);
+  pPos[i*3]=p.x+(Math.random()-.5)*8;
+  pPos[i*3+1]=p.y+(Math.random()-.5)*6;
+  pPos[i*3+2]=p.z+(Math.random()-.5)*8;
+  const [r,g,b]=speedColor(jetSpeed(t));
+  pCol[i*3]=r; pCol[i*3+1]=g; pCol[i*3+2]=b;
+}
+pGeo.setAttribute('position', new THREE.BufferAttribute(pPos,3));
+pGeo.setAttribute('color',    new THREE.BufferAttribute(pCol,3));
+const pMesh = new THREE.Points(pGeo,
+  new THREE.PointsMaterial({size:1.8, vertexColors:true, transparent:true, opacity:0.7}));
+scene.add(pMesh);
+
+// ═══════════════════════════════════════════════════════════
+// ★ MARKER TRAIN — THE KEY VISUALIZATION ★
+// White spheres that travel at LOCAL jet speed.
+// They BUNCH UP in the convergence zone (east of ridge)
+// and SPREAD OUT in the divergence zone (east of trough).
+// This is the "cars braking on a motorway" effect.
+// ═══════════════════════════════════════════════════════════
+const markerGroup = new THREE.Group();
+const NM = 22;
+const markerMeshes = [], markerData = [];
+
+for (let i=0; i<NM; i++) {
+  const t = i/NM;
+  markerData.push({ t });
+  const geo = new THREE.SphereGeometry(3.8, 10, 10);
+  const mat = new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0.92 });
+  const m = new THREE.Mesh(geo, mat);
+  const p = jetCurve.getPoint(t); m.position.copy(p);
+  markerGroup.add(m); markerMeshes.push(m);
+}
+
+// Connector line between markers
+const mLinePos = new Float32Array(NM*3);
+const mLineGeo = new THREE.BufferGeometry();
+mLineGeo.setAttribute('position', new THREE.BufferAttribute(mLinePos, 3));
+const mLine = new THREE.Line(mLineGeo,
+  new THREE.LineBasicMaterial({ color:0xaaaaff, transparent:true, opacity:0.35 }));
+markerGroup.add(mLine);
+scene.add(markerGroup);
+
+// Gap indicators (vertical lines connecting pairs of markers to show spacing)
+// Updated in animation loop
+
+// ═══════════════════════════════════════════════════════════
+// ZONE HIGHLIGHT VOLUMES
+// Convergence zone (east of ridge): blue glow box
+// Divergence zone (east of trough): orange glow box
+// ═══════════════════════════════════════════════════════════
+const zoneGroup = new THREE.Group();
+
+function makeZoneBox(x1, x2, zCenter, color, label) {
+  const grp = new THREE.Group();
+  const w = x2-x1, h = JA+20, d = 80;
+  const boxGeo = new THREE.BoxGeometry(w, h, d);
+  const boxMat = new THREE.MeshBasicMaterial({
+    color, transparent:true, opacity:0.07, side:THREE.DoubleSide
+  });
+  const box = new THREE.Mesh(boxGeo, boxMat);
+  box.position.set((x1+x2)/2, h/2-5, zCenter);
+  grp.add(box);
+  // wireframe
+  const wf = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({
+    color, transparent:true, opacity:0.18, wireframe:true
+  }));
+  wf.position.copy(box.position); grp.add(wf);
+  return grp;
+}
+
+const convZone = makeZoneBox(-75, 0, -25, 0x4488ff);
+const divZone  = makeZoneBox( 75, 155, 58, 0xff7722);
+zoneGroup.add(convZone); zoneGroup.add(divZone);
+scene.add(zoneGroup);
+
+// ═══════════════════════════════════════════════════════════
+// 500 hPa ISOBARIC SURFACE
+// ═══════════════════════════════════════════════════════════
+const isoGeo = new THREE.PlaneGeometry(440, 340, 64, 64);
+const isoPts = isoGeo.attributes.position;
+const isoCol = new Float32Array(isoPts.count*3);
+for (let i=0; i<isoPts.count; i++) {
+  const x=isoPts.getX(i), z=isoPts.getZ(i), t=(x+150)/300;
+  const w = -AMP*Math.sin(2*Math.PI*t)*0.22;
+  isoPts.setY(i, MA+w+z*0.04);
+  const h=(w+AMP*0.22)/(AMP*0.44);
+  isoCol[i*3]=h*0.7; isoCol[i*3+1]=0.15; isoCol[i*3+2]=(1-h)*0.8;
+}
+isoGeo.computeVertexNormals();
+isoGeo.setAttribute('color', new THREE.BufferAttribute(isoCol,3));
+const isoSurface = new THREE.Mesh(isoGeo,
+  new THREE.MeshLambertMaterial({vertexColors:true, transparent:true, opacity:0.2, side:THREE.DoubleSide}));
+isoSurface.rotation.x = -Math.PI/2;
+scene.add(isoSurface);
+const isoWire = new THREE.Mesh(isoGeo,
+  new THREE.MeshBasicMaterial({color:0x223355, wireframe:true, transparent:true, opacity:0.1}));
+isoWire.rotation.x = -Math.PI/2; scene.add(isoWire);
+
+// ═══════════════════════════════════════════════════════════
+// SURFACE H AND L
+// ═══════════════════════════════════════════════════════════
+function pressureSystem(isLow, x, z) {
+  const grp = new THREE.Group();
+  const col = isLow ? 0xff3344 : 0x2266ff;
+  [15,32,52,74].forEach((r,i) => {
+    const pts=[];
+    for (let a=0; a<=64; a++) {
+      const ang=a/64*Math.PI*2;
+      pts.push(new THREE.Vector3(Math.cos(ang)*r*1.1, 0.5, Math.sin(ang)*r*.9));
+    }
+    grp.add(new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({color:col, transparent:true, opacity:.65-i*.12})
+    ));
+  });
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(12,32),
+    new THREE.MeshBasicMaterial({color:col, transparent:true, opacity:.22, side:THREE.DoubleSide}));
+  disc.rotation.x=-Math.PI/2; grp.add(disc);
+  grp.position.set(x,0,z); return grp;
+}
+const surfH = pressureSystem(false,-15,-28);
+const surfL = pressureSystem(true, 120, 48);
+scene.add(surfH); scene.add(surfL);
+
+// ═══════════════════════════════════════════════════════════
+// WESTWARD TILT LINES
+// ═══════════════════════════════════════════════════════════
+const tiltGroup = new THREE.Group();
+function tiltLine(pts, color) {
+  const curve = new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p)));
+  return new THREE.Mesh(
+    new THREE.TubeGeometry(curve,20,1.0,6,false),
+    new THREE.MeshBasicMaterial({color, transparent:true, opacity:0.62})
+  );
+}
+tiltGroup.add(tiltLine([[-15,1,-28],[-45,MA,-46],[-75,JA,-65]], 0x5599ff));
+tiltGroup.add(tiltLine([[120,1,48],[98,MA,56],[75,JA,65]], 0xff5566));
+scene.add(tiltGroup);
+
+// ═══════════════════════════════════════════════════════════
+// DIVERGENCE & CONVERGENCE ARROWS
+// ═══════════════════════════════════════════════════════════
+const divConGroup = new THREE.Group();
+function arrow(from, to, color) {
+  const dir = new THREE.Vector3().subVectors(to,from).normalize();
+  const len = new THREE.Vector3().subVectors(to,from).length();
+  return new THREE.ArrowHelper(dir, from, len, color, len*.32, len*.16);
+}
+const CY=JA+8;
+// CONVERGENCE arrows (east of ridge): pointing inward
+[
+  [[-55,CY,-50],[-30,CY,-20]], [[20,CY,-50],[5,CY,-20]],
+  [[-55,CY,20], [-30,CY,5]],  [[20,CY,20], [5,CY,5]],
+].forEach(([f,t])=>divConGroup.add(arrow(new THREE.Vector3(...f),new THREE.Vector3(...t),0x44aaff)));
+// DIVERGENCE arrows (east of trough): fanning out
+[
+  [[90,CY,62],[130,CY,90]], [[90,CY,58],[135,CY,38]],
+  [[90,CY,70],[140,CY,110]],[[90,CY,50],[140,CY,20]],
+].forEach(([f,t])=>divConGroup.add(arrow(new THREE.Vector3(...f),new THREE.Vector3(...t),0xff7733)));
+scene.add(divConGroup);
+
+// ═══════════════════════════════════════════════════════════
+// VERTICAL MOTION
+// ═══════════════════════════════════════════════════════════
+const vertGroup = new THREE.Group();
+function vertArrows(x, z, rising) {
+  const col = rising ? 0xff5533 : 0x4488ff;
+  for (let i=0; i<6; i++) {
+    const y0 = rising ? i*(JA/6) : (JA-i*(JA/6));
+    const y1 = rising ? (i+1)*(JA/6) : (JA-(i+1)*(JA/6));
+    vertGroup.add(arrow(new THREE.Vector3(x,y0,z), new THREE.Vector3(x,y1,z), col));
+  }
+}
+vertArrows(115, 55, true);   // rising under divergence (L)
+vertArrows(-10, -5, false);  // sinking under convergence (H)
+scene.add(vertGroup);
+
+// ═══════════════════════════════════════════════════════════
+// SPRITE LABELS
+// ═══════════════════════════════════════════════════════════
+const labelGroup = new THREE.Group();
+function sprite(text, color='#fff', bg='rgba(2,8,30,0.8)') {
+  const c=document.createElement('canvas'); c.width=340; c.height=76;
+  const ctx=c.getContext('2d');
+  ctx.fillStyle=bg; ctx.fillRect(0,0,340,76);
+  ctx.strokeStyle=color; ctx.lineWidth=1.8; ctx.strokeRect(2,2,336,72);
+  ctx.fillStyle=color; ctx.font='bold 26px Arial';
+  ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(text,170,38);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true}));
+  sp.scale.set(68,15,1); return sp;
+}
+function addLabel(t,c,x,y,z){ const s=sprite(t,c); s.position.set(x,y,z); labelGroup.add(s); }
+
+addLabel('RIDGE — High aloft',     '#88ddff', -75, JA+22, -65);
+addLabel('TROUGH — Low aloft',     '#ff9988',  75, JA+22,  65);
+addLabel('CONVERGENCE aloft →H',   '#66aaff', -10, JA+40,  -8);
+addLabel('DIVERGENCE aloft →L',    '#ffaa44', 118, JA+40,  62);
+addLabel('Surface H',              '#5599ff', -15,  20,   -28);
+addLabel('Surface L',              '#ff5566', 120,  20,    48);
+addLabel('JET STREAM',             '#ffee88',-145, JA+15,   0);
+addLabel('Air slows → bunches up', '#aaddff',  -5, JA-18,  -10);
+addLabel('Air speeds up → spreads','#ffcc88',  112, JA-18,  52);
+addLabel('Tilt west w/ height',    '#aabbff',   55,  55,   -90);
+scene.add(labelGroup);
+
+// Altitude ruler
+[0,MA,JA].forEach((h,i) => {
+  const labels=['Surface','~500 hPa','~300 hPa (jet)'];
+  const s=sprite(labels[i],'#4477aa','rgba(0,5,20,0.6)'); s.scale.set(50,10,1);
+  s.position.set(-190,h,0); scene.add(s);
+  scene.add(new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-175,h,0),new THREE.Vector3(-168,h,0)]),
+    new THREE.LineBasicMaterial({color:0x446688})
+  ));
+});
+scene.add(new THREE.Line(
+  new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-175,0,0),new THREE.Vector3(-175,JA+10,0)]),
+  new THREE.LineBasicMaterial({color:0x335577,transparent:true,opacity:0.5})
+));
+
+// ═══════════════════════════════════════════════════════════
+// LAYER TOGGLES
+// ═══════════════════════════════════════════════════════════
+const layerMap = {
+  markers:  [markerGroup],
+  zones:    [zoneGroup],
+  isobaric: [isoSurface, isoWire],
+  divcon:   [divConGroup],
+  tilt:     [tiltGroup],
+  labels:   [labelGroup],
+  vertical: [vertGroup]
+};
+document.querySelectorAll('.tb').forEach(btn => {
+  btn.classList.add('on');
+  btn.addEventListener('click', () => {
+    const on = btn.classList.toggle('on');
+    btn.classList.toggle('off', !on);
+    (layerMap[btn.dataset.layer]||[]).forEach(o=>o.visible=on);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════
+// CAMERA PRESETS & INFO
+// ═══════════════════════════════════════════════════════════
+const CAM = {
+  overview: {
+    pos:[-220,170,230], tgt:[0,40,0],
+    title:'Full Overview',
+    body:'Watch the <b style="color:#fff">white marker dots</b> — they travel at local jet speed. They <span class="cov">bunch up</span> east of the ridge (convergence) and <span class="dw">spread out</span> east of the trough (divergence).'
+  },
+  top: {
+    pos:[0,360,1], tgt:[0,40,0],
+    title:'Top — Map View',
+    body:'The classic <b style="color:#ffaa44">300 hPa weather chart</b> view. The jet snakes in a sinusoidal wave. The surface <span class="cov">H</span> is east of the ridge, the surface <span class="dw">L</span> is east of the trough — shifted east (tilt).'
+  },
+  ridge: {
+    pos:[-75,JA,-25], tgt:[-75,JA,-65],
+    title:'At the Ridge',
+    body:'You are at the ridge. The jet is <b style="color:#ffaa44">FASTEST here</b> (supergeostrophic, anticyclonic curvature). Now look east — you\'ll see markers bunching up ahead as the jet decelerates.'
+  },
+  conv: {
+    pos:[0,JA+30,-50], tgt:[-10,JA,-5],
+    title:'Convergence Zone',
+    body:'<b style="color:#44aaff">East of the ridge.</b> Jet decelerates entering the trough. Fast air runs into slow air — exactly like cars braking. Air <b>piles up → CONVERGENCE → air sinks → Surface HIGH</b> (blue rings below).'
+  },
+  trough: {
+    pos:[75,JA,30], tgt:[75,JA,65],
+    title:'Inside the Trough',
+    body:'You are inside the trough. The jet is <b style="color:#66aaff">SLOWEST here</b> (subgeostrophic, cyclonic curvature). Look east — markers spread apart as the jet accelerates toward the next ridge.'
+  },
+  div: {
+    pos:[115,JA+30,20], tgt:[115,JA,60],
+    title:'Divergence Zone',
+    body:'<b style="color:#ff7733">East of the trough.</b> Jet accelerates — air parcels race away from each other. Air <b>spreads out → DIVERGENCE → air rises to fill gap → Surface LOW</b> (red rings below). Storms form here!'
+  },
+  side: {
+    pos:[10,90,285], tgt:[10,40,0],
+    title:'Cross-Section — West→East',
+    body:'See the <b style="color:#aabbff">westward tilt with height</b>: surface H and L are east of their upper-level counterparts. The tilt extracts energy from the temperature gradient — it powers the whole storm system.'
+  }
+};
+
+let camAnimating=false;
+function goTo(key) {
+  if(camAnimating) return;
+  camAnimating=true;
+  document.querySelectorAll('.cb[data-cam]').forEach(b=>b.classList.toggle('active',b.dataset.cam===key));
+  const c=CAM[key];
+  document.getElementById('info-title').textContent=c.title;
+  document.getElementById('info-body').innerHTML=c.body;
+  const fP=camera.position.clone(), fT=controls.target.clone();
+  const tP=new THREE.Vector3(...c.pos), tT=new THREE.Vector3(...c.tgt);
+  controls.enabled=false;
+  const t0=performance.now(), DUR=1400;
+  (function tick(){
+    const p=Math.min((performance.now()-t0)/DUR,1);
+    const e=p<.5?2*p*p:-1+(4-2*p)*p;
+    camera.position.lerpVectors(fP,tP,e);
+    controls.target.lerpVectors(fT,tT,e);
+    controls.update();
+    if(p<1) requestAnimationFrame(tick);
+    else { controls.enabled=true; camAnimating=false; }
+  })();
+}
+document.querySelectorAll('.cb[data-cam]').forEach(btn=>btn.addEventListener('click',()=>goTo(btn.dataset.cam)));
+
+// Auto-tour
+const TOUR=['overview','top','ridge','conv','trough','div','side'];
+let tourIdx=0, touring=false, tourTimer=null;
+document.getElementById('tour-btn').addEventListener('click',()=>{
+  if(touring){ clearTimeout(tourTimer); touring=false; document.getElementById('tour-btn').textContent='▶ Auto-Tour'; }
+  else {
+    touring=true; document.getElementById('tour-btn').textContent='⏹ Stop Tour';
+    function next(){ if(!touring) return; goTo(TOUR[tourIdx]); tourIdx=(tourIdx+1)%TOUR.length; tourTimer=setTimeout(next,4800); }
+    next();
+  }
+});
+
+// ═══════════════════════════════════════════════════════════
+// ANIMATION LOOP
+// ═══════════════════════════════════════════════════════════
+let clock=0;
+function animate() {
+  requestAnimationFrame(animate);
+  clock += 0.004;
+
+  // ── Background particles ──
+  const pa=pGeo.attributes.position.array, ca=pGeo.attributes.color.array;
+  for(let i=0;i<NP;i++){
+    pData[i].t += (jetSpeed(pData[i].t)*0.0006+0.0003);
+    if(pData[i].t>=1) pData[i].t-=1;
+    const p=jetCurve.getPoint(pData[i].t);
+    pa[i*3]=p.x+Math.sin(clock*1.1+i)*2.5;
+    pa[i*3+1]=p.y+Math.cos(clock*.9+i)*2.5;
+    pa[i*3+2]=p.z+Math.sin(clock*.7+i*.4)*2.5;
+    const [r,g,b]=speedColor(jetSpeed(pData[i].t));
+    ca[i*3]=r; ca[i*3+1]=g; ca[i*3+2]=b;
+  }
+  pGeo.attributes.position.needsUpdate=true;
+  pGeo.attributes.color.needsUpdate=true;
+
+  // ── MARKER TRAIN ──
+  // Each marker advances at local jet speed → bunches or spreads naturally
+  for(let i=0;i<NM;i++){
+    const d=markerData[i];
+    d.t += jetSpeed(d.t)*0.00065;
+    if(d.t>=1) d.t-=1;
+    const p=jetCurve.getPoint(d.t);
+    markerMeshes[i].position.copy(p);
+    // Color: glow red when in convergence zone (x: -75 to 0), orange in divergence (x: 75 to 155)
+    const x=p.x;
+    let mc;
+    if(x>-75 && x<5)    mc=new THREE.Color(0.5,0.7,1.0);  // blue tint = converging
+    else if(x>75&&x<155) mc=new THREE.Color(1.0,0.6,0.2);  // orange tint = diverging
+    else                  mc=new THREE.Color(1.0,1.0,1.0);  // white = neutral
+    markerMeshes[i].material.color.copy(mc);
+    // Update line geometry
+    mLinePos[i*3]=p.x; mLinePos[i*3+1]=p.y; mLinePos[i*3+2]=p.z;
+  }
+  mLineGeo.attributes.position.needsUpdate=true;
+
+  // ── Pulse H and L isobars ──
+  const pulse=0.8+0.2*Math.sin(clock*2.5);
+  [surfH,surfL].forEach(sys=>{
+    sys.children.forEach((ch,i)=>{ if(ch.material) ch.material.opacity=(0.62-i*.1)*pulse; });
+  });
+
+  // ── Pulse zone boxes ──
+  const zpulse=0.5+0.5*Math.sin(clock*1.8);
+  convZone.children.forEach(ch=>{ if(ch.material&&!ch.material.wireframe) ch.material.opacity=0.04+zpulse*0.06; });
+  divZone.children.forEach(ch=>{  if(ch.material&&!ch.material.wireframe) ch.material.opacity=0.04+zpulse*0.06; });
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+animate();
+</script>
